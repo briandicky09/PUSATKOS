@@ -3,6 +3,10 @@
 @section('title', 'Kontak - PUSATKOS')
 
 @section('content')
+@php
+    $isMember = auth()->check() && (auth()->user()->isCustomer() || auth()->user()->role === 'customer');
+    $isMemberArea = request()->is('member*') || $isMember;
+@endphp
 <div class="ts-page-wrapper ts-has-bokeh-bg" id="page-top">
 
     @include('partials.navbar')
@@ -15,7 +19,7 @@
             <div class="container">
                 <nav aria-label="breadcrumb">
                     <ol class="breadcrumb">
-                        <li class="breadcrumb-item"><a href="{{ route('home') }}">Home</a></li>
+                        <li class="breadcrumb-item"><a href="{{ $isMemberArea ? route('member.home') : route('home') }}">Home</a></li>
                         <li class="breadcrumb-item active" aria-current="page">Kontak</li>
                     </ol>
                 </nav>

@@ -3,6 +3,10 @@
 @section('title', 'Artikel - PUSATKOS')
 
 @section('content')
+@php
+    $isMember = auth()->check() && (auth()->user()->isCustomer() || auth()->user()->role === 'customer');
+    $isMemberArea = request()->is('member*') || $isMember;
+@endphp
 <div class="ts-page-wrapper ts-has-bokeh-bg" id="page-top">
 
     @include('partials.navbar')
@@ -15,7 +19,7 @@
             <div class="container">
                 <nav aria-label="breadcrumb">
                     <ol class="breadcrumb">
-                        <li class="breadcrumb-item"><a href="{{ route('home') }}">Home</a></li>
+                        <li class="breadcrumb-item"><a href="{{ $isMemberArea ? route('member.home') : route('home') }}">Home</a></li>
                         <li class="breadcrumb-item active" aria-current="page">Artikel</li>
                     </ol>
                 </nav>
@@ -74,10 +78,10 @@
                             <div class="card-body">
                                 <h3 class="h5">Kategori Populer</h3>
                                 <ul class="list-unstyled mb-0">
-                                    <li class="mb-2"><a href="{{ route('search.kos') }}">Kos Putra</a></li>
-                                    <li class="mb-2"><a href="{{ route('search.kos') }}">Kos Putri</a></li>
-                                    <li class="mb-2"><a href="{{ route('search.kos') }}">Kos Campur</a></li>
-                                    <li><a href="{{ route('search.kos') }}">Kos Eksklusif</a></li>
+                                    <li class="mb-2"><a href="{{ $isMemberArea ? route('member.kos.index', ['type' => 'putra']) : route('kos.index', ['type' => 'putra']) }}">Kos Putra</a></li>
+                                    <li class="mb-2"><a href="{{ $isMemberArea ? route('member.kos.index', ['type' => 'putri']) : route('kos.index', ['type' => 'putri']) }}">Kos Putri</a></li>
+                                    <li class="mb-2"><a href="{{ $isMemberArea ? route('member.kos.index', ['type' => 'campur']) : route('kos.index', ['type' => 'campur']) }}">Kos Campur</a></li>
+                                    <li><a href="{{ $isMemberArea ? route('member.kos.index', ['type' => 'eksklusif']) : route('kos.index', ['type' => 'eksklusif']) }}">Kos Eksklusif</a></li>
                                 </ul>
                             </div>
                         </div>

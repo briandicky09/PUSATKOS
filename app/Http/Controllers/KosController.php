@@ -16,8 +16,8 @@ class KosController extends Controller
     {
         $query = Kos::query()->where('status', 'active');
 
-        if ($request->filled('keyword')) {
-            $keyword = $request->input('keyword');
+        if ($request->filled('keyword') || $request->filled('nama-kos')) {
+            $keyword = $request->input('keyword') ?: $request->input('nama-kos');
             $query->where(function ($q) use ($keyword) {
                 $q->where('title', 'like', "%{$keyword}%")
                     ->orWhere('city', 'like', "%{$keyword}%")
@@ -30,8 +30,9 @@ class KosController extends Controller
             $query->where('type', $request->input('type'));
         }
 
-        if ($request->filled('city')) {
-            $query->where('city', 'like', '%' . $request->input('city') . '%');
+        if ($request->filled('city') || $request->filled('kota')) {
+            $city = $request->input('city') ?: $request->input('kota');
+            $query->where('city', 'like', '%' . $city . '%');
         }
 
         if ($request->filled('max_price')) {

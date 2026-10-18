@@ -76,7 +76,7 @@
                                     @endif
                                 </div>
                                 @if($activeConversation->kos)
-                                    <a href="{{ route('kos.show', $activeConversation->kos->slug) }}" target="_blank" class="btn btn-sm btn-outline-primary">
+                                    <a href="{{ $isOwner ? route('owner.kos.show', $activeConversation->kos->slug) : route('member.kos.show', $activeConversation->kos->slug) }}" target="_blank" class="btn btn-sm btn-outline-primary">
                                         Lihat Kos
                                     </a>
                                 @endif

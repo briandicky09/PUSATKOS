@@ -24,9 +24,15 @@ return Application::configure(basePath: dirname(__DIR__))
             return route('member.home');
         });
 
+        // Pastikan pengguna dengan peran member selalu menggunakan prefix /member
+        $middleware->web(append: [
+            \App\Http\Middleware\EnsureMemberPrefix::class,
+        ]);
+
         // Alias middleware untuk role authorization
         $middleware->alias([
             'role' => \App\Http\Middleware\EnsureUserHasRole::class,
+            'member.prefix' => \App\Http\Middleware\EnsureMemberPrefix::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

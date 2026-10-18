@@ -142,7 +142,7 @@
             <div class="container">
                 <nav aria-label="breadcrumb">
                     <ol class="breadcrumb">
-                        <li class="breadcrumb-item"><a href="{{ route('home') }}">Home</a></li>
+                        <li class="breadcrumb-item"><a href="{{ route('member.home') }}">Home</a></li>
                         <li class="breadcrumb-item"><a href="{{ route('member.invoice.index') }}">Invoice Saya</a></li>
                         <li class="breadcrumb-item active" aria-current="page">{{ data_get($invoice, 'invoice_number') }}</li>
                     </ol>
@@ -223,7 +223,7 @@
                                         <dt>Nama Kos</dt>
                                         <dd>
                                             @if(data_get($invoice, 'kos.slug'))
-                                                <a href="{{ route('kos.show', data_get($invoice, 'kos.slug')) }}">
+                                                <a href="{{ route('member.kos.show', data_get($invoice, 'kos.slug')) }}">
                                                     {{ data_get($invoice, 'kos.title') }}
                                                 </a>
                                             @else

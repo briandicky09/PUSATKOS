@@ -1,4 +1,7 @@
-{{-- Footer PUSATKOS --}}
+@php
+    $isMember = auth()->check() && (auth()->user()->isCustomer() || auth()->user()->role === 'customer');
+    $isMemberArea = request()->is('member*') || $isMember;
+@endphp
 <footer id="ts-footer" @if(!($noMarginFooter ?? false)) id="tentang" @else style="margin-top: 0 !important;" @endif>
 
     <!--MAIN FOOTER CONTENT
@@ -9,24 +12,24 @@
 
                 <!--Brand and description-->
                 <div class="col-md-4">
-                    <a href="{{ route('home') }}" class="brand">
+                    <a href="{{ $isMemberArea ? route('member.home') : route('home') }}" class="brand">
                         <span class="pk-logo pk-logo--footer"><i class="fa fa-home mr-2"></i>PUSATKOS</span>
                     </a>
                     <p class="mb-4">
                         PUSATKOS membantu kamu menemukan kos impian dengan mudah, cepat, dan aman.
                         Ribuan pilihan kos putra, putri, campur, dan eksklusif tersedia di seluruh Indonesia.
                     </p>
-                    <a href="{{ route('home') }}#kontak" class="btn btn-outline-dark mb-4">Hubungi Kami</a>
+                    <a href="{{ $isMemberArea ? route('member.contact') : route('contact') }}" class="btn btn-outline-dark mb-4">Hubungi Kami</a>
                 </div>
 
                 <!--Navigation-->
                 <div class="col-md-2">
                     <h4>Navigasi</h4>
                     <nav class="nav flex-row flex-md-column mb-4">
-                        <a href="{{ route('home') }}" class="nav-link">Home</a>
-                        <a href="{{ route('search.kos') }}" class="nav-link">Cari Kos</a>
-                        <a href="{{ route('promo') }}" class="nav-link">Promo</a>
-                        <a href="{{ route('home') }}#artikel" class="nav-link">Artikel</a>
+                        <a href="{{ $isMemberArea ? route('member.home') : route('home') }}" class="nav-link">Home</a>
+                        <a href="{{ $isMemberArea ? route('member.kos.index') : route('kos.index') }}" class="nav-link">Cari Kos</a>
+                        <a href="{{ $isMemberArea ? route('member.promo') : route('promo') }}" class="nav-link">Promo</a>
+                        <a href="{{ $isMemberArea ? route('member.artikel') : route('artikel') }}" class="nav-link">Artikel</a>
                     </nav>
                 </div>
 
@@ -34,9 +37,15 @@
                 <div class="col-md-3">
                     <h4>Akun</h4>
                     <nav class="nav flex-row flex-md-column mb-4">
-                        <a href="{{ route('login') }}" class="nav-link">Masuk</a>
-                        <a href="{{ route('register') }}" class="nav-link">Daftar</a>
-                        <a href="{{ route('owner.kos.create') }}" class="nav-link">Jadi Mitra Pemilik Kos</a>
+                        @if($isMemberArea)
+                            <a href="{{ route('member.profile') }}" class="nav-link">Profil Saya</a>
+                            <a href="{{ route('member.invoice.index') }}" class="nav-link">Riwayat Transaksi</a>
+                            <a href="{{ route('member.pesan') }}" class="nav-link">Pesan & Obrolan</a>
+                        @else
+                            <a href="{{ route('login') }}" class="nav-link">Masuk</a>
+                            <a href="{{ route('register') }}" class="nav-link">Daftar</a>
+                            <a href="{{ route('owner.kos.create') }}" class="nav-link">Jadi Mitra Pemilik Kos</a>
+                        @endif
                     </nav>
                 </div>
 

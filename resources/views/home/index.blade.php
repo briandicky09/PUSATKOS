@@ -3,6 +3,10 @@
 @section('title', 'PUSATKOS - Temukan Kos Impianmu dengan Mudah')
 
 @section('content')
+@php
+    $isMember = auth()->check() && (auth()->user()->isCustomer() || auth()->user()->role === 'customer');
+    $isMemberArea = request()->is('member*') || $isMember;
+@endphp
 <div class="ts-page-wrapper ts-homepage" id="page-top">
 
     <!--*********************************************************************************************************-->
@@ -34,7 +38,7 @@
                 <!-- SEARCH BOX
                 =====================================================================================================-->
                 <div class="col-lg-11 offset-lg-0" id="cari-kos" style="max-width: 1140px;">
-                    <form class="ts-form py-4 px-4 ts-border-radius__md ts-shadow__md" data-bg-color="rgba(255,255,255,.95)">
+                    <form class="ts-form py-4 px-4 ts-border-radius__md ts-shadow__md" data-bg-color="rgba(255,255,255,.95)" action="{{ $isMemberArea ? route('member.kos.index') : route('kos.index') }}" method="GET">
                         <div class="row">
 
                             <!--Kota-->
@@ -109,7 +113,7 @@
         =============================================================================================================-->
         <section id="category-select" class="ts-icons-select" data-bg-color="#eeeeee">
 
-            <a href="{{ route('search.kos') }}">
+            <a href="{{ $isMemberArea ? route('member.kos.index', ['type' => 'putra']) : route('kos.index', ['type' => 'putra']) }}">
                 <aside>128</aside>
                 <img src="{{ asset('assets/svg/icon-house.svg') }}" alt="">
                 <figure>
@@ -118,7 +122,7 @@
                 </figure>
             </a>
 
-            <a href="{{ route('search.kos') }}">
+            <a href="{{ $isMemberArea ? route('member.kos.index', ['type' => 'putri']) : route('kos.index', ['type' => 'putri']) }}">
                 <aside>146</aside>
                 <img src="{{ asset('assets/svg/icon-apartment.svg') }}" alt="">
                 <figure>
@@ -127,7 +131,7 @@
                 </figure>
             </a>
 
-            <a href="{{ route('search.kos') }}">
+            <a href="{{ $isMemberArea ? route('member.kos.index', ['type' => 'campur']) : route('kos.index', ['type' => 'campur']) }}">
                 <aside>84</aside>
                 <img src="{{ asset('assets/svg/icon-cabins.svg') }}" alt="">
                 <figure>
@@ -136,7 +140,7 @@
                 </figure>
             </a>
 
-            <a href="{{ route('search.kos') }}">
+            <a href="{{ $isMemberArea ? route('member.kos.index', ['type' => 'eksklusif']) : route('kos.index', ['type' => 'eksklusif']) }}">
                 <aside>52</aside>
                 <img src="{{ asset('assets/svg/icon-offices.svg') }}" alt="">
                 <figure>
@@ -145,7 +149,7 @@
                 </figure>
             </a>
 
-            <a href="{{ route('search.kos') }}">
+            <a href="{{ $isMemberArea ? route('member.kos.index') : route('kos.index') }}">
                 <aside>210</aside>
                 <img src="{{ asset('assets/svg/icon-garages.svg') }}" alt="">
                 <figure>
@@ -154,7 +158,7 @@
                 </figure>
             </a>
 
-            <a href="{{ route('search.kos') }}">
+            <a href="{{ $isMemberArea ? route('member.kos.index') : route('kos.index') }}">
                 <aside>63</aside>
                 <img src="{{ asset('assets/svg/icon-land.svg') }}" alt="">
                 <figure>
@@ -182,7 +186,7 @@
                     <div class="col-sm-6 col-lg-4">
                         <div class="card ts-item ts-card ts-item__lg">
                             <div class="ts-ribbon"><i class="fa fa-thumbs-up"></i></div>
-                            <a href="{{ route('kos.show', $kos['slug']) }}" class="card-img ts-item__image" data-bg-image="{{ asset($kos['thumbnail']) }}">
+                            <a href="{{ $isMemberArea ? route('member.kos.show', $kos['slug']) : route('kos.show', $kos['slug']) }}" class="card-img ts-item__image" data-bg-image="{{ asset($kos['thumbnail']) }}">
                                 <div class="ts-item__info-badge">Rp {{ number_format($kos['price'], 0, ',', '.') }} /bln</div>
                                 <figure class="ts-item__info">
                                     <h4>{{ $kos['title'] }}</h4>
@@ -196,7 +200,7 @@
                                     <dl><dt>K. Mandi</dt><dd>Dalam</dd></dl>
                                 </div>
                             </div>
-                            <a href="{{ route('kos.show', $kos['slug']) }}" class="card-footer"><span class="ts-btn-arrow">Detail</span></a>
+                            <a href="{{ $isMemberArea ? route('member.kos.show', $kos['slug']) : route('kos.show', $kos['slug']) }}" class="card-footer"><span class="ts-btn-arrow">Detail</span></a>
                         </div>
                     </div>
                     @endforeach
@@ -205,7 +209,7 @@
                 <!--end row-->
 
                 <div class="text-center mt-3">
-                    <a href="{{ route('search.kos') }}" class="btn btn-outline-dark">Lihat Semua Kos Populer</a>
+                    <a href="{{ $isMemberArea ? route('member.kos.index') : route('kos.index') }}" class="btn btn-outline-dark">Lihat Semua Kos Populer</a>
                 </div>
 
             </div>
@@ -228,56 +232,56 @@
                     <!--Item 4-->
                     <div class="col-sm-6 col-lg-3">
                         <div class="card ts-item ts-card">
-                            <a href="{{ route('kos.show', 'kos-putra-anggrek') }}" class="card-img ts-item__image" data-bg-image="{{ asset('assets/img/kos/4.png') }}">
+                            <a href="{{ $isMemberArea ? route('member.kos.show', 'kos-putra-anggrek') : route('kos.show', 'kos-putra-anggrek') }}" class="card-img ts-item__image" data-bg-image="{{ asset('assets/img/kos/4.png') }}">
                                 <div class="ts-item__info-badge">Rp 1.100.000 /bln</div>
                                 <figure class="ts-item__info">
                                     <h4>Kos Anggrek</h4>
                                     <aside><i class="fa fa-map-marker mr-2"></i>Sleman, Yogyakarta</aside>
                                 </figure>
                             </a>
-                            <a href="{{ route('kos.show', 'kos-putra-anggrek') }}" class="card-footer"><span class="ts-btn-arrow">Detail</span></a>
+                            <a href="{{ $isMemberArea ? route('member.kos.show', 'kos-putra-anggrek') : route('kos.show', 'kos-putra-anggrek') }}" class="card-footer"><span class="ts-btn-arrow">Detail</span></a>
                         </div>
                     </div>
 
                     <!--Item 5-->
                     <div class="col-sm-6 col-lg-3">
                         <div class="card ts-item ts-card">
-                            <a href="{{ route('kos.show', 'kos-eksklusif-mawar') }}" class="card-img ts-item__image" data-bg-image="{{ asset('assets/img/kos/5.png') }}">
+                            <a href="{{ $isMemberArea ? route('member.kos.show', 'kos-eksklusif-mawar') : route('kos.show', 'kos-eksklusif-mawar') }}" class="card-img ts-item__image" data-bg-image="{{ asset('assets/img/kos/5.png') }}">
                                 <div class="ts-item__info-badge">Rp 1.750.000 /bln</div>
                                 <figure class="ts-item__info">
                                     <h4>Kos Wijaya Kusuma</h4>
                                     <aside><i class="fa fa-map-marker mr-2"></i>Gubeng, Surabaya</aside>
                                 </figure>
                             </a>
-                            <a href="{{ route('kos.show', 'kos-eksklusif-mawar') }}" class="card-footer"><span class="ts-btn-arrow">Detail</span></a>
+                            <a href="{{ $isMemberArea ? route('member.kos.show', 'kos-eksklusif-mawar') : route('kos.show', 'kos-eksklusif-mawar') }}" class="card-footer"><span class="ts-btn-arrow">Detail</span></a>
                         </div>
                     </div>
 
                     <!--Item 6-->
                     <div class="col-sm-6 col-lg-3">
                         <div class="card ts-item ts-card">
-                            <a href="{{ route('kos.show', 'kos-putri-melati') }}" class="card-img ts-item__image" data-bg-image="{{ asset('assets/img/kos/6.png') }}">
+                            <a href="{{ $isMemberArea ? route('member.kos.show', 'kos-putri-melati') : route('kos.show', 'kos-putri-melati') }}" class="card-img ts-item__image" data-bg-image="{{ asset('assets/img/kos/6.png') }}">
                                 <div class="ts-item__info-badge">Rp 90.000 /hari</div>
                                 <figure class="ts-item__info">
                                     <h4>Kos Harian Sudirman</h4>
                                     <aside><i class="fa fa-map-marker mr-2"></i>Sudirman, Jakarta Pusat</aside>
                                 </figure>
                             </a>
-                            <a href="{{ route('kos.show', 'kos-putri-melati') }}" class="card-footer"><span class="ts-btn-arrow">Detail</span></a>
+                            <a href="{{ $isMemberArea ? route('member.kos.show', 'kos-putri-melati') : route('kos.show', 'kos-putri-melati') }}" class="card-footer"><span class="ts-btn-arrow">Detail</span></a>
                         </div>
                     </div>
 
                     <!--Item 7-->
                     <div class="col-sm-6 col-lg-3">
                         <div class="card ts-item ts-card">
-                            <a href="{{ route('kos.show', 'kos-putri-melati') }}" class="card-img ts-item__image" data-bg-image="{{ asset('assets/img/kos/7.png') }}">
+                            <a href="{{ $isMemberArea ? route('member.kos.show', 'kos-putri-melati') : route('kos.show', 'kos-putri-melati') }}" class="card-img ts-item__image" data-bg-image="{{ asset('assets/img/kos/7.png') }}">
                                 <div class="ts-item__info-badge">Rp 1.300.000 /bln</div>
                                 <figure class="ts-item__info">
                                     <h4>Kos Cendana Putri</h4>
                                     <aside><i class="fa fa-map-marker mr-2"></i>Lowokwaru, Malang</aside>
                                 </figure>
                             </a>
-                            <a href="{{ route('kos.show', 'kos-putri-melati') }}" class="card-footer"><span class="ts-btn-arrow">Detail</span></a>
+                            <a href="{{ $isMemberArea ? route('member.kos.show', 'kos-putri-melati') : route('kos.show', 'kos-putri-melati') }}" class="card-footer"><span class="ts-btn-arrow">Detail</span></a>
                         </div>
                     </div>
 
@@ -285,7 +289,7 @@
                 <!--end row-->
 
                 <div class="text-center mt-3">
-                    <a href="listing-grid-4-columns.html" class="btn btn-outline-dark">Lihat Semua Kos Terbaru</a>
+                    <a href="{{ $isMemberArea ? route('member.kos.index') : route('kos.index') }}" class="btn btn-outline-dark">Lihat Semua Kos Terbaru</a>
                 </div>
 
             </div>
@@ -499,7 +503,7 @@
 
                     <div class="col-sm-6 col-lg-4">
                         <div class="card ts-item ts-card">
-                            <a href="#" class="card-img ts-item__image" data-bg-image="{{ asset('assets/img/img-item-thumb-08.jpg') }}">
+                            <a href="{{ $isMemberArea ? route('member.artikel') : route('artikel') }}" class="card-img ts-item__image" data-bg-image="{{ asset('assets/img/img-item-thumb-08.jpg') }}">
                                 <figure class="ts-item__info">
                                     <h4>5 Tips Memilih Kos Dekat Kampus</h4>
                                     <aside><i class="fa fa-calendar mr-2"></i>2 Agustus 2026</aside>
@@ -508,13 +512,13 @@
                             <div class="card-body">
                                 <p class="ts-text-color-light mb-0">Panduan singkat agar kamu tidak salah pilih kos saat merantau untuk kuliah.</p>
                             </div>
-                            <a href="#" class="card-footer"><span class="ts-btn-arrow">Baca Selengkapnya</span></a>
+                            <a href="{{ $isMemberArea ? route('member.artikel') : route('artikel') }}" class="card-footer"><span class="ts-btn-arrow">Baca Selengkapnya</span></a>
                         </div>
                     </div>
 
                     <div class="col-sm-6 col-lg-4">
                         <div class="card ts-item ts-card">
-                            <a href="#" class="card-img ts-item__image" data-bg-image="{{ asset('assets/img/img-item-thumb-09.jpg') }}">
+                            <a href="{{ $isMemberArea ? route('member.artikel') : route('artikel') }}" class="card-img ts-item__image" data-bg-image="{{ asset('assets/img/img-item-thumb-09.jpg') }}">
                                 <figure class="ts-item__info">
                                     <h4>Perbedaan Kos Putra, Putri, dan Campur</h4>
                                     <aside><i class="fa fa-calendar mr-2"></i>28 Juli 2026</aside>
@@ -523,13 +527,13 @@
                             <div class="card-body">
                                 <p class="ts-text-color-light mb-0">Kenali jenis-jenis kos supaya kamu bisa menyesuaikan dengan kebutuhan.</p>
                             </div>
-                            <a href="#" class="card-footer"><span class="ts-btn-arrow">Baca Selengkapnya</span></a>
+                            <a href="{{ $isMemberArea ? route('member.artikel') : route('artikel') }}" class="card-footer"><span class="ts-btn-arrow">Baca Selengkapnya</span></a>
                         </div>
                     </div>
 
                     <div class="col-sm-6 col-lg-4">
                         <div class="card ts-item ts-card">
-                            <a href="#" class="card-img ts-item__image" data-bg-image="{{ asset('assets/img/img-item-thumb-10.jpg') }}">
+                            <a href="{{ $isMemberArea ? route('member.artikel') : route('artikel') }}" class="card-img ts-item__image" data-bg-image="{{ asset('assets/img/img-item-thumb-10.jpg') }}">
                                 <figure class="ts-item__info">
                                     <h4>Cara Aman Booking Kos Secara Online</h4>
                                     <aside><i class="fa fa-calendar mr-2"></i>15 Juli 2026</aside>
@@ -538,7 +542,7 @@
                             <div class="card-body">
                                 <p class="ts-text-color-light mb-0">Hindari penipuan dengan mengikuti langkah booking yang aman berikut ini.</p>
                             </div>
-                            <a href="#" class="card-footer"><span class="ts-btn-arrow">Baca Selengkapnya</span></a>
+                            <a href="{{ $isMemberArea ? route('member.artikel') : route('artikel') }}" class="card-footer"><span class="ts-btn-arrow">Baca Selengkapnya</span></a>
                         </div>
                     </div>
 
@@ -558,7 +562,7 @@
                     <h2>Siap Menemukan Kos Impianmu?</h2>
                     <h5 class="ts-opacity__50 font-weight-normal mb-4">Ribuan kos berkualitas menunggumu di PUSATKOS</h5>
                     <a href="#cari-kos" class="ts-scroll btn btn-primary btn-lg mr-2">Cari Kos Sekarang</a>
-                    <a href="{{ route('owner.kos.create') }}" class="btn btn-outline-light btn-lg">Jadi Mitra</a>
+                    <a href="{{ $isMemberArea ? route('member.contact') : route('owner.kos.create') }}" class="btn btn-outline-light btn-lg">{{ $isMemberArea ? 'Pusat Bantuan' : 'Jadi Mitra' }}</a>
                 </div>
             </div>
         </section>

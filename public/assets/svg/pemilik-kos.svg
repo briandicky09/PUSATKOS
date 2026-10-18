@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+  <defs>
+    <linearGradient id="pemilikBlueGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38B6FF"/>
+      <stop offset="100%" stop-color="#0284C7"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Clean Minimalist Circle Container -->
+  <circle cx="60" cy="60" r="54" fill="#F0F9FF" stroke="#BAE6FD" stroke-width="2"/>
+  
+  <!-- Subtle Inner Ring Accent -->
+  <circle cx="60" cy="60" r="46" fill="none" stroke="#E0F2FE" stroke-width="1.5"/>
+
+  <!-- Minimalist Building Icon -->
+  <g stroke="url(#pemilikBlueGrad)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <!-- Main Building Outline -->
+    <rect x="34" y="38" width="34" height="46" rx="3"/>
+    
+    <!-- Flat Rooftop Accent -->
+    <line x1="30" y1="38" x2="72" y2="38"/>
+    
+    <!-- Entrance Door -->
+    <path d="M47 84 L47 73 C47 71.5 48.5 70 51 70 C53.5 70 55 71.5 55 73 L55 84"/>
+    
+    <!-- Minimalist Windows Grid -->
+    <line x1="42" y1="48" x2="48" y2="48"/>
+    <line x1="58" y1="48" x2="64" y2="48"/>
+    <line x1="42" y1="58" x2="48" y2="58"/>
+    <line x1="58" y1="58" x2="64" y2="58"/>
+  </g>
+
+  <!-- Minimalist Master Key / Property Owner Accent -->
+  <g transform="translate(48, 40)">
+    <!-- Key Loop/Head -->
+    <circle cx="28" cy="20" r="10" fill="#FFFFFF" stroke="#0284C7" stroke-width="3"/>
+    <circle cx="28" cy="20" r="4" fill="#38B6FF"/>
+    
+    <!-- Key Stem -->
+    <line x1="28" y1="30" x2="28" y2="48" stroke="#0284C7" stroke-width="3.2" stroke-linecap="round"/>
+    
+    <!-- Key Teeth / Bits -->
+    <line x1="28" y1="40" x2="35" y2="40" stroke="#0284C7" stroke-width="3" stroke-linecap="round"/>
+    <line x1="28" y1="46" x2="33" y2="46" stroke="#0284C7" stroke-width="3" stroke-linecap="round"/>
+  </g>
+</svg>

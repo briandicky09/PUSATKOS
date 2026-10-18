@@ -3,6 +3,10 @@
 @section('title', 'Cari Kos - PUSATKOS')
 
 @section('content')
+@php
+    $isMember = auth()->check() && (auth()->user()->isCustomer() || auth()->user()->role === 'customer');
+    $isMemberArea = request()->is('member*') || $isMember;
+@endphp
 <div class="ts-page-wrapper ts-has-bokeh-bg" id="page-top">
 
     @include('partials.navbar')
@@ -15,7 +19,7 @@
             <div class="container">
                 <nav aria-label="breadcrumb">
                     <ol class="breadcrumb">
-                        <li class="breadcrumb-item"><a href="{{ route('home') }}">Home</a></li>
+                        <li class="breadcrumb-item"><a href="{{ $isMemberArea ? route('member.home') : route('home') }}">Home</a></li>
                         <li class="breadcrumb-item active" aria-current="page">Cari Kos</li>
                     </ol>
                 </nav>
@@ -37,7 +41,7 @@
                     <div class="col-lg-4 mb-4">
                         <aside class="card p-4 shadow-sm">
                             <h3 class="h5 mb-3">Filter Pencarian</h3>
-                            <form action="{{ route('search.kos') }}" method="GET">
+                            <form action="{{ $isMemberArea ? route('member.kos.index') : route('kos.index') }}" method="GET">
                                 <div class="form-group">
                                     <label for="keyword">Kata Kunci</label>
                                     <input type="text" class="form-control" id="keyword" name="keyword" placeholder="Kota, alamat, atau nama kos">
@@ -71,7 +75,7 @@
                             <div class="col-12 mb-4">
                                 <div class="card ts-item ts-item__list ts-card h-100">
                                     <div class="ts-ribbon"><i class="fa fa-thumbs-up"></i></div>
-                                    <a href="{{ route('kos.show', $kos['slug']) }}" class="card-img ts-item__image" data-bg-image="{{ asset($kos['thumbnail']) }}"></a>
+                                    <a href="{{ $isMemberArea ? route('member.kos.show', $kos['slug']) : route('kos.show', $kos['slug']) }}" class="card-img ts-item__image" data-bg-image="{{ asset($kos['thumbnail']) }}"></a>
 
                                     <div class="card-body ts-item__body">
                                         <figure class="ts-item__info">
@@ -93,7 +97,7 @@
                                         </div>
                                     </div>
 
-                                    <a href="{{ route('kos.show', $kos['slug']) }}" class="card-footer ts-item__footer">
+                                    <a href="{{ $isMemberArea ? route('member.kos.show', $kos['slug']) : route('kos.show', $kos['slug']) }}" class="card-footer ts-item__footer">
                                         <span class="ts-btn-arrow">Lihat Detail</span>
                                     </a>
                                 </div>

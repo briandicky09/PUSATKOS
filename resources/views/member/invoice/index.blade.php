@@ -80,7 +80,7 @@
             <div class="container">
                 <nav aria-label="breadcrumb">
                     <ol class="breadcrumb">
-                        <li class="breadcrumb-item"><a href="{{ route('home') }}">Home</a></li>
+                        <li class="breadcrumb-item"><a href="{{ route('member.home') }}">Home</a></li>
                         <li class="breadcrumb-item active" aria-current="page">Invoice Saya</li>
                     </ol>
                 </nav>
@@ -196,7 +196,7 @@
                 <!--end Invoice Table-->
 
                 <div class="text-center mt-4">
-                    <a href="{{ route('kos.index') }}" class="btn btn-outline-dark">
+                    <a href="{{ route('member.kos.index') }}" class="btn btn-outline-dark">
                         <i class="fa fa-search mr-2"></i>Cari Kos Lainnya
                     </a>
                 </div>

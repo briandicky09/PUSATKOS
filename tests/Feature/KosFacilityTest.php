@@ -409,6 +409,7 @@ class KosFacilityTest extends TestCase
         $memberResponse->assertSee('AC');
 
         // Kos inaktif tidak boleh tampil (404)
+        auth()->logout();
         $publicInactive = $this->get('/kos/' . $this->kosInactive->slug);
         $publicInactive->assertStatus(404);
 

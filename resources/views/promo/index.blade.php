@@ -3,6 +3,10 @@
 @section('title', 'Promo PUSATKOS - Penawaran Kos Terbaik')
 
 @section('content')
+@php
+    $isMember = auth()->check() && (auth()->user()->isCustomer() || auth()->user()->role === 'customer');
+    $isMemberArea = request()->is('member*') || $isMember;
+@endphp
 <div class="ts-page-wrapper ts-has-bokeh-bg" id="page-top">
 
     @include('partials.navbar')
@@ -15,7 +19,7 @@
             <div class="container">
                 <nav aria-label="breadcrumb">
                     <ol class="breadcrumb mb-0 bg-transparent p-0">
-                        <li class="breadcrumb-item"><a href="{{ route('home') }}">Home</a></li>
+                        <li class="breadcrumb-item"><a href="{{ $isMemberArea ? route('member.home') : route('home') }}">Home</a></li>
                         <li class="breadcrumb-item active" aria-current="page">Promo</li>
                     </ol>
                 </nav>
@@ -30,7 +34,7 @@
                             <span class="badge badge-primary mb-3">Promo Eksklusif</span>
                             <h1 class="mb-3">Diskon Spesial untuk Kos Impianmu</h1>
                             <p class="lead ts-opacity__70 mb-4">Temukan pilihan kos putra, putri, campur, dan eksklusif dengan penawaran harga terbaik khusus dari PUSATKOS.</p>
-                            <a href="{{ route('kos.index') }}" class="btn btn-light btn-lg">Cari Kos Promo</a>
+                            <a href="{{ $isMemberArea ? route('member.kos.index') : route('kos.index') }}" class="btn btn-light btn-lg">Cari Kos Promo</a>
                         </div>
                     </div>
                 </div>
@@ -94,7 +98,7 @@
                             <li><i class="fa fa-check text-primary mr-2"></i>Promo sewa bulanan dan musiman di kota besar.</li>
                             <li><i class="fa fa-check text-primary mr-2"></i>Dukungan pelanggan 24 jam selama proses booking.</li>
                         </ul>
-                        <a href="{{ route('kos.index') }}" class="btn btn-primary mt-3">Lihat Semua Promo</a>
+                        <a href="{{ $isMemberArea ? route('member.kos.index') : route('kos.index') }}" class="btn btn-primary mt-3">Lihat Semua Promo</a>
                     </div>
                 </div>
             </div>

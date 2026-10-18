@@ -22,7 +22,11 @@ Route::view('/artikel', 'artikel.index')->name('artikel');
 Route::view('/promo', 'promo.index')->name('promo');
 
 // Pencarian Kos Umum
-Route::redirect('/search', '/kos')->name('search.kos');
+Route::get('/search', function (\Illuminate\Http\Request $request) {
+    $target = (auth()->check() && (auth()->user()->isCustomer() || auth()->user()->role === 'customer')) ? '/member/kos' : '/kos';
+    $query = $request->getQueryString();
+    return redirect()->to(url($target) . ($query ? '?' . $query : ''));
+})->name('search.kos');
 Route::get('/kos', [KosController::class, 'index'])->name('kos.index');
 Route::prefix('kos')->name('kos.')->group(function () {
     Route::get('/{slug}', [KosController::class, 'show'])->name('show');
@@ -35,6 +39,10 @@ Route::middleware('guest')->group(function () {
     Route::get('/register', [AuthController::class, 'showRegister'])->name('register');
     Route::post('/register', [AuthController::class, 'register']);
     Route::get('/lupa-password', [AuthController::class, 'showForgotPassword'])->name('password.request');
+
+    // Google OAuth
+    Route::get('/auth/google', [AuthController::class, 'redirectToGoogle'])->name('auth.google');
+    Route::get('/auth/google/callback', [AuthController::class, 'handleGoogleCallback'])->name('auth.google.callback');
 });
 
 // Logout Global
@@ -86,15 +94,11 @@ Route::prefix('owner')->name('owner.')->middleware(['auth', 'role:owner'])->grou
     });
 });
 
-// Area Customer (Legacy - Membutuhkan Autentikasi dan Role Customer)
+// Area Customer (Legacy - dialihkan ke area member)
 Route::prefix('customer')->name('customer.')->middleware(['auth', 'role:customer'])->group(function () {
-    Route::prefix('kos')->name('kos.')->group(function () {
-        Route::get('/', [CustomerKosController::class, 'index'])->name('index');
-    });
-
-    Route::prefix('invoice')->name('invoice.')->group(function () {
-        Route::get('/', [CustomerKosController::class, 'invoice'])->name('index');
-    });
+    Route::get('/', fn () => redirect()->route('member.home'));
+    Route::get('/kos', fn () => redirect()->route('member.kos.index'))->name('kos.index');
+    Route::get('/invoice', fn () => redirect()->route('member.invoice.index'))->name('invoice.index');
 });
 
 // Area Member (Membutuhkan Autentikasi dan Role Customer)
@@ -107,7 +111,10 @@ Route::prefix('member')->name('member.')->middleware(['auth', 'role:customer'])-
     Route::view('/promo', 'promo.index')->name('promo');
 
     // Pencarian Kos Umum untuk member area
-    Route::redirect('/search', '/member/kos')->name('search.kos');
+    Route::get('/search', function (\Illuminate\Http\Request $request) {
+        $query = $request->getQueryString();
+        return redirect()->to(url('/member/kos') . ($query ? '?' . $query : ''));
+    })->name('search.kos');
     Route::get('/kos', [KosController::class, 'index'])->name('kos.index');
     Route::prefix('kos')->name('kos.')->group(function () {
         Route::get('/{slug}', [KosController::class, 'show'])->name('show');

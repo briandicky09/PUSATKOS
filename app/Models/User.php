@@ -20,9 +20,12 @@ class User extends Authenticatable
     protected $fillable = [
         'name',
         'email',
+        'google_id',
+        'avatar',
         'phone',
         'password',
         'role', // owner | customer
+        'email_verified_at',
     ];
 
     /**

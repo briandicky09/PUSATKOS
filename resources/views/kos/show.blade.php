@@ -3,6 +3,10 @@
 @section('title', $kos['title'] . ' - PUSATKOS')
 
 @section('content')
+@php
+    $isMember = auth()->check() && (auth()->user()->isCustomer() || auth()->user()->role === 'customer');
+    $isMemberArea = request()->is('member*') || $isMember;
+@endphp
 <div class="ts-page-wrapper ts-has-bokeh-bg" id="page-top">
 
     @include('partials.navbar')
@@ -17,8 +21,8 @@
             <div class="container">
                 <nav aria-label="breadcrumb">
                     <ol class="breadcrumb">
-                        <li class="breadcrumb-item"><a href="{{ route('home') }}">Home</a></li>
-                        <li class="breadcrumb-item"><a href="{{ route('kos.index') }}">Cari Kos</a></li>
+                        <li class="breadcrumb-item"><a href="{{ $isMemberArea ? route('member.home') : route('home') }}">Home</a></li>
+                        <li class="breadcrumb-item"><a href="{{ $isMemberArea ? route('member.kos.index') : route('kos.index') }}">Cari Kos</a></li>
                         <li class="breadcrumb-item active" aria-current="page">{{ $kos['title'] }}</li>
                     </ol>
                 </nav>
@@ -455,7 +459,7 @@
                                     <dd class="border-bottom pb-2"><a href="mailto:{{ $kos['owner_email'] ?? 'hello@pusatkos.id' }}">{{ $kos['owner_email'] ?? 'hello@pusatkos.id' }}</a></dd>
 
                                     <dt><i class="fa fa-globe ts-opacity__30 mr-2"></i>Website:</dt>
-                                    <dd><a href="{{ route('home') }}">pusatkos.id</a></dd>
+                                    <dd><a href="{{ $isMemberArea ? route('member.home') : route('home') }}">pusatkos.id</a></dd>
 
                                 </dl>
 
@@ -521,13 +525,13 @@
                             @endif
 
                             <!--Card Image-->
-                            <a href="{{ route('kos.show', $similar['slug']) }}" class="card-img ts-item__image"
+                            <a href="{{ $isMemberArea ? route('member.kos.show', $similar['slug']) : route('kos.show', $similar['slug']) }}" class="card-img ts-item__image"
                                 data-bg-image="{{ asset($similar['thumbnail']) }}" style="height: 180px; background-size: cover; background-position: center;"></a>
 
                             <!--Card Body-->
                             <div class="card-body ts-item__body p-3">
                                 <figure class="ts-item__info mb-2">
-                                    <h5 class="mb-1"><a href="{{ route('kos.show', $similar['slug']) }}">{{ $similar['title'] }}</a></h5>
+                                    <h5 class="mb-1"><a href="{{ $isMemberArea ? route('member.kos.show', $similar['slug']) : route('kos.show', $similar['slug']) }}">{{ $similar['title'] }}</a></h5>
                                     <aside class="text-muted small">
                                         <i class="fa fa-map-marker-alt mr-1 text-primary"></i>
                                         {{ $similar['city'] }}
@@ -544,7 +548,7 @@
                             </div>
 
                             <!--Card Footer-->
-                            <a href="{{ route('kos.show', $similar['slug']) }}" class="card-footer ts-item__footer text-center py-2 bg-light">
+                            <a href="{{ $isMemberArea ? route('member.kos.show', $similar['slug']) : route('kos.show', $similar['slug']) }}" class="card-footer ts-item__footer text-center py-2 bg-light">
                                 <span class="ts-btn-arrow font-weight-bold">Lihat Detail</span>
                             </a>
                         </div>
