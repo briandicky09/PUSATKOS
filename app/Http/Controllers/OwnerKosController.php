@@ -4,8 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreKosRequest;
 use App\Http\Requests\UpdateKosRequest;
+use App\Models\Booking;
 use App\Models\Facility;
+use App\Models\Invoice;
 use App\Models\Kos;
+use App\Models\Review;
+use App\Models\Room;
+use App\Notifications\BookingStatusChangedNotification;
+use App\Services\BookingService;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -265,105 +271,297 @@ class OwnerKosController extends Controller
     }
 
     /**
-     * Halaman penilaian kos untuk owner.
+     * Halaman penilaian kos untuk owner (dihitung dari database ulasan nyata).
      */
-    public function penilaian(): View
+    public function penilaian(Request $request): View
     {
-        $ratings = [
-            [
-                'kos' => 'Kos Putri Melati',
-                'slug' => 'kos-putri-melati',
-                'rating' => 4.8,
-                'total' => 24,
-                'latest' => 'Tempatnya bersih dan pemilik sangat responsif.',
-                'reviewer' => 'Dewi Sartika',
-                'date' => '18 Agustus 2026',
-            ],
-            [
-                'kos' => 'Kos Putra Anggrek',
-                'slug' => 'kos-putra-anggrek',
-                'rating' => 4.5,
-                'total' => 16,
-                'latest' => 'Lokasi strategis, fasilitas sesuai dengan deskripsi.',
-                'reviewer' => 'Rizky Maulana',
-                'date' => '12 Agustus 2026',
-            ],
-            [
-                'kos' => 'Kos Eksklusif Mawar',
-                'slug' => 'kos-eksklusif-mawar',
-                'rating' => 4.2,
-                'total' => 9,
-                'latest' => 'Kamar nyaman, semoga pilihan fasilitasnya bertambah.',
-                'reviewer' => 'Anisa Putri',
-                'date' => '5 Agustus 2026',
-            ],
-        ];
+        $user = $request->user();
+        $kosList = $user->kos()->with(['reviews.user'])->get();
+
+        $ratings = [];
+        foreach ($kosList as $kos) {
+            if ($kos->reviews->isNotEmpty()) {
+                $latestReview = $kos->reviews->first();
+                $ratings[] = [
+                    'kos' => $kos->title,
+                    'slug' => $kos->slug,
+                    'rating' => (float) round($kos->reviews->avg('rating'), 1),
+                    'total' => $kos->reviews->count(),
+                    'latest' => $latestReview->comment,
+                    'reviewer' => $latestReview->user->name ?? 'Penyewa',
+                    'date' => $latestReview->created_at->format('d M Y'),
+                ];
+            }
+        }
 
         $totalUlasan = collect($ratings)->sum('total');
-        $rataRating = round(collect($ratings)->avg('rating'), 1);
+        $rataRating = count($ratings) > 0 ? round(collect($ratings)->avg('rating'), 1) : 0.0;
 
         return view('owner.kos.penilaian', compact('ratings', 'totalUlasan', 'rataRating'));
     }
 
     /**
-     * Halaman laporan statistik owner.
+     * Halaman laporan statistik owner (dihitung dari database transaksi nyata).
      */
-    public function statistik(): View
+    public function statistik(Request $request): View
     {
+        $user = $request->user();
+        $kosIds = $user->kos()->pluck('id');
+        $kosList = $user->kos()->with(['rooms', 'bookings'])->get();
+
+        $totalPendapatan = (float) Invoice::whereIn('kos_id', $kosIds)->where('status', 'paid')->sum('total_amount');
+        $totalBooking = Booking::whereIn('kos_id', $kosIds)->count();
+
+        $totalRooms = Room::whereIn('kos_id', $kosIds)->count();
+        $occupiedRooms = Room::whereIn('kos_id', $kosIds)->where('status', 'occupied')->count();
+        $tingkatHunian = $totalRooms > 0 ? (int) round(($occupiedRooms / $totalRooms) * 100) : 0;
+
+        // Pertumbuhan bulan ini dibanding bulan lalu
+        $startThisMonth = now()->startOfMonth();
+        $endThisMonth = now()->endOfMonth();
+        $startLastMonth = now()->subMonth()->startOfMonth();
+        $endLastMonth = now()->subMonth()->endOfMonth();
+
+        $revThisMonth = (float) Invoice::whereIn('kos_id', $kosIds)
+            ->where('status', 'paid')
+            ->whereBetween('paid_at', [$startThisMonth, $endThisMonth])
+            ->sum('total_amount');
+
+        $revLastMonth = (float) Invoice::whereIn('kos_id', $kosIds)
+            ->where('status', 'paid')
+            ->whereBetween('paid_at', [$startLastMonth, $endLastMonth])
+            ->sum('total_amount');
+
+        $growth = $revLastMonth > 0
+            ? round((($revThisMonth - $revLastMonth) / $revLastMonth) * 100, 1)
+            : ($revThisMonth > 0 ? 100.0 : 0.0);
+
         $summary = [
-            'pendapatan' => 31250000,
-            'booking' => 42,
-            'tingkat_hunian' => 78,
-            'pertumbuhan' => 12.5,
+            'pendapatan' => $totalPendapatan,
+            'booking' => $totalBooking,
+            'tingkat_hunian' => $tingkatHunian,
+            'pertumbuhan' => $growth,
         ];
 
-        $monthlyRevenue = [
-            ['month' => 'Mar', 'value' => 4200000],
-            ['month' => 'Apr', 'value' => 5100000],
-            ['month' => 'Mei', 'value' => 4600000],
-            ['month' => 'Jun', 'value' => 5800000],
-            ['month' => 'Jul', 'value' => 5300000],
-            ['month' => 'Agu', 'value' => 7000000],
-        ];
+        // 6 Bulan terakhir
+        $monthlyRevenue = [];
+        for ($i = 5; $i >= 0; $i--) {
+            $month = now()->subMonths($i);
+            $val = (float) Invoice::whereIn('kos_id', $kosIds)
+                ->where('status', 'paid')
+                ->whereBetween('paid_at', [$month->copy()->startOfMonth(), $month->copy()->endOfMonth()])
+                ->sum('total_amount');
 
-        $kosPerformance = [
-            ['title' => 'Kos Putri Melati', 'occupancy' => 92, 'booking' => 18, 'revenue' => 15300000],
-            ['title' => 'Kos Putra Anggrek', 'occupancy' => 81, 'booking' => 15, 'revenue' => 11250000],
-            ['title' => 'Kos Eksklusif Mawar', 'occupancy' => 60, 'booking' => 9, 'revenue' => 13500000],
-        ];
+            $monthlyRevenue[] = [
+                'month' => $month->format('M'),
+                'value' => (int) $val,
+            ];
+        }
+
+        // Performa tiap properti kos
+        $kosPerformance = [];
+        foreach ($kosList as $kos) {
+            $rCount = $kos->rooms->count();
+            $occCount = $kos->rooms->where('status', 'occupied')->count();
+            $occ = $rCount > 0 ? (int) round(($occCount / $rCount) * 100) : 0;
+            $bCount = $kos->bookings->count();
+            $rev = (float) Invoice::where('kos_id', $kos->id)->where('status', 'paid')->sum('total_amount');
+
+            $kosPerformance[] = [
+                'title' => $kos->title,
+                'occupancy' => $occ,
+                'booking' => $bCount,
+                'revenue' => (int) $rev,
+            ];
+        }
 
         return view('owner.laporan.statistik', compact('summary', 'monthlyRevenue', 'kosPerformance'));
     }
 
     /**
-     * Halaman notifikasi owner.
+     * Halaman notifikasi owner dari database nyata.
      */
-    public function notifikasi(): View
+    public function notifikasi(Request $request): View
     {
-        $notifications = [
-            [
-                'title' => 'Pesanan Baru',
-                'message' => 'Ada pesanan baru untuk Kos Putri Melati dari Dewi Sartika.',
-                'time' => '10 menit yang lalu',
-                'is_read' => false,
-                'icon' => 'fa-bell text-primary',
-            ],
-            [
-                'title' => 'Pembayaran Berhasil',
-                'message' => 'Pembayaran untuk INV-2026-08-0001 telah berhasil dikonfirmasi.',
-                'time' => '1 jam yang lalu',
-                'is_read' => true,
-                'icon' => 'fa-check-circle text-success',
-            ],
-            [
-                'title' => 'Pertanyaan Baru',
-                'message' => 'Ada pesan pertanyaan baru terkait Kos Putra Anggrek.',
-                'time' => '1 hari yang lalu',
-                'is_read' => true,
-                'icon' => 'fa-envelope text-info',
-            ],
-        ];
+        $dbNotifications = $request->user()->notifications()->latest()->take(25)->get();
+
+        $notifications = [];
+        foreach ($dbNotifications as $n) {
+            $data = $n->data;
+            $notifications[] = [
+                'title' => $data['title'] ?? 'Notifikasi',
+                'message' => $data['message'] ?? '',
+                'time' => $n->created_at->diffForHumans(),
+                'is_read' => $n->read_at !== null,
+                'icon' => $data['icon'] ?? 'fa-bell text-primary',
+            ];
+        }
 
         return view('owner.notifikasi.index', compact('notifications'));
+    }
+
+    /**
+     * Daftar pesanan booking masuk untuk kos milik owner.
+     */
+    public function bookings(Request $request): View
+    {
+        $kosIds = $request->user()->kos()->pluck('id');
+        $bookings = Booking::with(['kos', 'room', 'customer', 'invoice'])
+            ->whereIn('kos_id', $kosIds)
+            ->latest('id')
+            ->paginate(15);
+
+        return view('owner.booking.index', compact('bookings'));
+    }
+
+    /**
+     * Detail pesanan booking masuk.
+     */
+    public function bookingShow(Request $request, Booking $booking): View
+    {
+        $kosIds = $request->user()->kos()->pluck('id');
+        if (!$kosIds->contains($booking->kos_id)) {
+            abort(403, 'Akses ditolak. Booking ini bukan untuk properti milik Anda.');
+        }
+
+        $booking->load(['kos', 'room', 'customer', 'invoice.payments']);
+
+        return view('owner.booking.show', compact('booking'));
+    }
+
+    /**
+     * Owner menyetujui pesanan booking.
+     */
+    public function approveBooking(Request $request, Booking $booking, BookingService $bookingService): RedirectResponse
+    {
+        $kosIds = $request->user()->kos()->pluck('id');
+        if (!$kosIds->contains($booking->kos_id)) {
+            abort(403, 'Akses ditolak.');
+        }
+
+        try {
+            $bookingService->approveBooking($booking);
+
+            // Notifikasi ke customer
+            $booking->customer->notify(new BookingStatusChangedNotification($booking, 'approved'));
+
+            return redirect()->back()->with('success', 'Booking berhasil disetujui. Batas waktu pembayaran telah dikirim ke penyewa.');
+        } catch (\Throwable $e) {
+            return redirect()->back()->with('error', $e->getMessage());
+        }
+    }
+
+    /**
+     * Owner menolak pesanan booking.
+     */
+    public function rejectBooking(Request $request, Booking $booking, BookingService $bookingService): RedirectResponse
+    {
+        $kosIds = $request->user()->kos()->pluck('id');
+        if (!$kosIds->contains($booking->kos_id)) {
+            abort(403, 'Akses ditolak.');
+        }
+
+        $validated = $request->validate([
+            'rejection_reason' => ['required', 'string', 'max:500'],
+        ]);
+
+        try {
+            $bookingService->rejectBooking($booking, $validated['rejection_reason']);
+
+            // Notifikasi ke customer
+            $booking->customer->notify(new BookingStatusChangedNotification($booking, 'rejected'));
+
+            return redirect()->back()->with('success', 'Booking telah ditolak.');
+        } catch (\Throwable $e) {
+            return redirect()->back()->with('error', $e->getMessage());
+        }
+    }
+
+    /**
+     * Manajemen inventaris kamar kos milik owner.
+     */
+    public function rooms(Request $request, Kos $kos): View
+    {
+        $this->authorize('view', $kos);
+        $rooms = $kos->rooms()->with(['bookings' => fn($q) => $q->whereIn('status', ['confirmed', 'active'])->latest()])->get();
+
+        return view('owner.kos.rooms', compact('kos', 'rooms'));
+    }
+
+    /**
+     * Tambah kamar baru pada kos.
+     */
+    public function storeRoom(Request $request, Kos $kos): RedirectResponse
+    {
+        $this->authorize('update', $kos);
+
+        $validated = $request->validate([
+            'room_number' => ['required', 'string', 'max:50'],
+            'room_name' => ['nullable', 'string', 'max:100'],
+            'floor' => ['nullable', 'max:20'],
+            'type' => ['nullable', 'string', 'max:50'],
+            'price' => ['nullable', 'numeric', 'min:0'],
+            'status' => ['required', 'in:available,occupied,booked,maintenance'],
+            'description' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        // Cek keunikan room_number dalam kos ini
+        $exists = $kos->rooms()->where('room_number', $validated['room_number'])->exists();
+        if ($exists) {
+            return redirect()->back()->withErrors(['room_number' => 'Nomor kamar sudah terdaftar pada kos ini.'])->withInput();
+        }
+
+        $kos->rooms()->create($validated);
+
+        return redirect()->back()->with('success', 'Kamar berhasil ditambahkan.');
+    }
+
+    /**
+     * Update data kamar.
+     */
+    public function updateRoom(Request $request, Room $room): RedirectResponse
+    {
+        $kos = $room->kos;
+        $this->authorize('update', $kos);
+
+        $validated = $request->validate([
+            'room_number' => ['required', 'string', 'max:50'],
+            'room_name' => ['nullable', 'string', 'max:100'],
+            'floor' => ['nullable', 'max:20'],
+            'type' => ['nullable', 'string', 'max:50'],
+            'price' => ['nullable', 'numeric', 'min:0'],
+            'status' => ['required', 'in:available,occupied,booked,maintenance'],
+            'description' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $exists = $kos->rooms()
+            ->where('room_number', $validated['room_number'])
+            ->where('id', '!=', $room->id)
+            ->exists();
+
+        if ($exists) {
+            return redirect()->back()->withErrors(['room_number' => 'Nomor kamar sudah digunakan kamar lain.'])->withInput();
+        }
+
+        $room->update($validated);
+
+        return redirect()->back()->with('success', 'Data kamar berhasil diperbarui.');
+    }
+
+    /**
+     * Hapus kamar dari kos.
+     */
+    public function destroyRoom(Room $room): RedirectResponse
+    {
+        $kos = $room->kos;
+        $this->authorize('update', $kos);
+
+        if ($room->bookings()->whereIn('status', ['confirmed', 'active'])->exists()) {
+            return redirect()->back()->with('error', 'Kamar tidak dapat dihapus karena masih memiliki sewa aktif.');
+        }
+
+        $room->delete();
+
+        return redirect()->back()->with('success', 'Kamar berhasil dihapus.');
     }
 }

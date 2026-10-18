@@ -36,6 +36,9 @@
                     <li class="nav-item {{ request()->routeIs('owner.dashboard') ? 'active' : '' }}">
                         <a class="nav-link {{ request()->routeIs('owner.dashboard') ? 'active' : '' }}" href="{{ route('owner.dashboard') }}">Dashboard</a>
                     </li>
+                    <li class="nav-item {{ request()->routeIs('owner.bookings.*') ? 'active' : '' }}">
+                        <a class="nav-link {{ request()->routeIs('owner.bookings.*') ? 'active' : '' }}" href="{{ route('owner.bookings.index') }}">Pesanan Masuk</a>
+                    </li>
                     <li class="nav-item dropdown {{ request()->routeIs('owner.kos.*') ? 'active' : '' }}">
                         <a class="nav-link dropdown-toggle {{ request()->routeIs('owner.kos.*') ? 'active' : '' }}" href="#" id="ownerKosDropdown" role="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
                             Manajemen Kos
@@ -45,6 +48,9 @@
                             <a class="dropdown-item {{ request()->routeIs('owner.kos.create') ? 'active' : '' }}" href="{{ route('owner.kos.create') }}"><i class="fa fa-plus fa-fw mr-2"></i>Tambah Kos</a>
                             <a class="dropdown-item {{ request()->routeIs('owner.kos.penilaian') ? 'active' : '' }}" href="{{ route('owner.kos.penilaian') }}"><i class="fa fa-star fa-fw mr-2"></i>Penilaian Kos</a>
                         </div>
+                    </li>
+                    <li class="nav-item {{ request()->routeIs('owner.chat.*') ? 'active' : '' }}">
+                        <a class="nav-link {{ request()->routeIs('owner.chat.*') ? 'active' : '' }}" href="{{ route('owner.chat.index') }}">Pesan</a>
                     </li>
                 </ul>
 

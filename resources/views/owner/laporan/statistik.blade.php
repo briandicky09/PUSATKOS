@@ -62,7 +62,7 @@
                                 </div>
                                 <span class="badge badge-light text-primary px-3 py-2">2026</span>
                             </div>
-                            @php($maxRevenue = max(array_column($monthlyRevenue, 'value')))
+                            @php($maxRevenue = max(1, (int) (count($monthlyRevenue) ? max(array_column($monthlyRevenue, 'value')) : 1)))
                             @foreach($monthlyRevenue as $revenue)
                                 <div class="d-flex align-items-center mb-3">
                                     <span class="text-muted small" style="width: 35px;">{{ $revenue['month'] }}</span>

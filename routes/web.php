@@ -40,12 +40,31 @@ Route::middleware('guest')->group(function () {
 // Logout Global
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
+// Webhook Payment Gateway (Tanpa CSRF / Signature terverifikasi)
+Route::post('/webhook/payment', [\App\Http\Controllers\PaymentWebhookController::class, 'handle'])->name('payment.webhook');
+
 // Area Owner (Membutuhkan Autentikasi dan Role Owner)
 Route::prefix('owner')->name('owner.')->middleware(['auth', 'role:owner'])->group(function () {
     Route::get('/', [OwnerKosController::class, 'dashboard'])->name('dashboard');
     Route::get('/notifikasi', [OwnerKosController::class, 'notifikasi'])->name('notifikasi');
     Route::get('/statistik', [OwnerKosController::class, 'statistik'])->name('statistik');
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+
+    // Manajemen Pesanan Masuk (Booking)
+    Route::prefix('bookings')->name('bookings.')->group(function () {
+        Route::get('/', [OwnerKosController::class, 'bookings'])->name('index');
+        Route::get('/{booking}', [OwnerKosController::class, 'bookingShow'])->name('show');
+        Route::post('/{booking}/approve', [OwnerKosController::class, 'approveBooking'])->name('approve');
+        Route::post('/{booking}/reject', [OwnerKosController::class, 'rejectBooking'])->name('reject');
+    });
+
+    // Chat Owner
+    Route::prefix('chat')->name('chat.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\ChatController::class, 'index'])->name('index');
+        Route::get('/{conversation}', [\App\Http\Controllers\ChatController::class, 'show'])->name('show');
+        Route::post('/{conversation}/send', [\App\Http\Controllers\ChatController::class, 'send'])->name('send');
+        Route::get('/{conversation}/poll', [\App\Http\Controllers\ChatController::class, 'poll'])->name('poll');
+    });
 
     Route::prefix('kos')->name('kos.')->group(function () {
         Route::get('/', [OwnerKosController::class, 'index'])->name('index');
@@ -58,6 +77,12 @@ Route::prefix('owner')->name('owner.')->middleware(['auth', 'role:owner'])->grou
         Route::put('/{kos:slug}/update', [OwnerKosController::class, 'update'])->name('update');
         Route::delete('/{kos:slug}', [OwnerKosController::class, 'destroy'])->name('destroy');
         Route::get('/{kos:slug}', [OwnerKosController::class, 'show'])->name('show');
+
+        // Manajemen Kamar Individual
+        Route::get('/{kos:slug}/rooms', [OwnerKosController::class, 'rooms'])->name('rooms.index');
+        Route::post('/{kos:slug}/rooms', [OwnerKosController::class, 'storeRoom'])->name('rooms.store');
+        Route::put('/rooms/{room}', [OwnerKosController::class, 'updateRoom'])->name('rooms.update');
+        Route::delete('/rooms/{room}', [OwnerKosController::class, 'destroyRoom'])->name('rooms.destroy');
     });
 });
 
@@ -87,14 +112,30 @@ Route::prefix('member')->name('member.')->middleware(['auth', 'role:customer'])-
     Route::prefix('kos')->name('kos.')->group(function () {
         Route::get('/{slug}', [KosController::class, 'show'])->name('show');
     });
-    Route::get('/pesan', function () {
-        return view('member.message.index');
-    })->name('pesan');
+
+    // Chat Member
+    Route::get('/pesan', [\App\Http\Controllers\ChatController::class, 'index'])->name('pesan');
+    Route::prefix('chat')->name('chat.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\ChatController::class, 'index'])->name('index');
+        Route::get('/start/{kos:slug}', [\App\Http\Controllers\ChatController::class, 'start'])->name('start');
+        Route::get('/{conversation}', [\App\Http\Controllers\ChatController::class, 'show'])->name('show');
+        Route::post('/{conversation}/send', [\App\Http\Controllers\ChatController::class, 'send'])->name('send');
+        Route::get('/{conversation}/poll', [\App\Http\Controllers\ChatController::class, 'poll'])->name('poll');
+    });
+
+    // Booking & Invoicing
     Route::get('/booking/{slug}', [MemberController::class, 'booking'])->name('booking.create');
     Route::post('/booking/{slug}', [MemberController::class, 'store'])->name('booking.store');
     Route::get('/booking/detail/{booking_code}', [MemberController::class, 'show'])->name('booking.show');
     Route::post('/booking/{slug}/payment', [MemberController::class, 'payment'])->name('booking.payment');
     Route::post('/payment/confirm', [MemberController::class, 'confirmPayment'])->name('payment.confirm');
+
+    // Fitur Penghuni: Review, Survey, Komplain, Perpanjangan Sewa
+    Route::post('/booking/{booking}/review', [MemberController::class, 'storeReview'])->name('review.store');
+    Route::post('/kos/{kos:slug}/survey', [MemberController::class, 'storeSurvey'])->name('survey.store');
+    Route::post('/kos/{kos:slug}/complaint', [MemberController::class, 'storeComplaint'])->name('complaint.store');
+    Route::post('/booking/{booking}/extension', [MemberController::class, 'storeExtension'])->name('extension.store');
+
     Route::get('/profil', [MemberController::class, 'profile'])->name('profile');
     Route::get('/notifikasi', [MemberController::class, 'notifikasi'])->name('notifikasi');
     Route::prefix('invoice')->name('invoice.')->group(function () {
@@ -103,4 +144,12 @@ Route::prefix('member')->name('member.')->middleware(['auth', 'role:customer'])-
     });
     // Logout for member area
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+});
+
+// Area Superadmin (Membutuhkan Autentikasi dan Role Superadmin)
+Route::prefix('admin')->name('admin.')->middleware(['auth', 'role:superadmin'])->group(function () {
+    Route::get('/', [\App\Http\Controllers\AdminController::class, 'dashboard'])->name('dashboard');
+    Route::get('/moderasi', [\App\Http\Controllers\AdminController::class, 'moderasi'])->name('moderasi');
+    Route::post('/kos/{kos}/verify', [\App\Http\Controllers\AdminController::class, 'verifyKos'])->name('kos.verify');
+    Route::post('/kos/{kos}/reject', [\App\Http\Controllers\AdminController::class, 'rejectKos'])->name('kos.reject');
 });

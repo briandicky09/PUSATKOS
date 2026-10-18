@@ -174,10 +174,25 @@
                                 </div>
                             </div>
                             <div class="pk-total">
-                                <div class="d-flex justify-content-between align-items-center">
-                                    <span class="text-muted small">Status Pembayaran</span>
-                                    <span class="badge badge-warning">Menunggu Konfirmasi</span>
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <span class="text-muted small">Status Tagihan</span>
+                                    @if($booking->invoice && $booking->invoice->status === 'paid')
+                                        <span class="badge badge-success">Lunas</span>
+                                    @elseif($booking->isExpired())
+                                        <span class="badge badge-danger">Kedaluwarsa</span>
+                                    @elseif($booking->isRejected())
+                                        <span class="badge badge-danger">Ditolak Owner</span>
+                                    @elseif($booking->isConfirmed())
+                                        <span class="badge badge-primary">Disetujui Owner</span>
+                                    @else
+                                        <span class="badge badge-warning">Menunggu Persetujuan</span>
+                                    @endif
                                 </div>
+                                @if($booking->invoice)
+                                    <a href="{{ route('member.invoice.show', $booking->invoice->invoice_number) }}" class="btn btn-primary btn-block btn-sm mt-3">
+                                        <i class="fa fa-file-invoice mr-1"></i> Lihat & Bayar Invoice
+                                    </a>
+                                @endif
                             </div>
                         </div>
                     </div>

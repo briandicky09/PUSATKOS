@@ -45,6 +45,7 @@ class StoreBookingRequest extends FormRequest
             'tenant_name' => ['required', 'string', 'max:100'],
             'tenant_email' => ['required', 'email', 'max:150'],
             'tenant_phone' => ['required', 'string', 'min:9', 'max:30', 'regex:/^([0-9\s\-\+\(\)]*)$/'],
+            'room_id' => ['nullable', 'integer', 'exists:rooms,id'],
             'start_date' => ['required', 'date', 'after_or_equal:today'],
             'duration_months' => ['required', 'integer', 'min:1', 'max:12'],
             'notes' => ['nullable', 'string', 'max:500'],

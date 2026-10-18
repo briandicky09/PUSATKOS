@@ -327,9 +327,18 @@
                                         <i class="fa fa-calendar-check mr-2"></i>Ajukan Sewa
                                     </a>
 
+                                    <a href="{{ auth()->check() ? route('member.chat.start', $kos['slug']) : route('login') }}"
+                                        class="btn btn-outline-primary btn-block py-2 font-weight-bold">
+                                        <i class="fa fa-comments mr-2"></i>Chat Pemilik
+                                    </a>
+
+                                    <button type="button" class="btn btn-outline-info btn-block py-2 font-weight-bold" data-toggle="modal" data-target="#surveyModal">
+                                        <i class="fa fa-calendar-alt mr-2"></i>Ajukan Survey Kos
+                                    </button>
+
                                     <a href="https://wa.me/{{ preg_replace('/[^0-9]/', '', $kos['owner_phone'] ?? '6280286216730') }}?text=Halo, saya tertarik dengan {{ urlencode($kos['title']) }}"
                                         target="_blank" class="btn btn-outline-success btn-block py-2 font-weight-bold">
-                                        <i class="fab fa-whatsapp mr-2"></i>Tanya Pemilik
+                                        <i class="fab fa-whatsapp mr-2"></i>WhatsApp Pemilik
                                     </a>
                                 </div>
                             </div>
@@ -553,4 +562,65 @@
 
 </div>
 <!--end page-->
+
+<!-- Modal Ajukan Survey -->
+<div class="modal fade" id="surveyModal" tabindex="-1" role="dialog" aria-labelledby="surveyModalLabel" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        @auth
+            <form action="{{ route('member.survey.store', $kos['slug']) }}" method="POST" class="modal-content">
+                @csrf
+                <div class="modal-header">
+                    <h5 class="modal-title font-weight-bold" id="surveyModalLabel">Ajukan Jadwal Survey Kos</h5>
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+                <div class="modal-body">
+                    <p class="text-muted small">Pilih tanggal dan waktu kunjungan untuk melihat langsung kamar kos sebelum memutuskan menyewa.</p>
+                    <div class="form-group">
+                        <label class="font-weight-bold small">Tanggal Kunjungan <span class="text-danger">*</span></label>
+                        <input type="date" name="survey_date" class="form-control" min="{{ date('Y-m-d') }}" value="{{ date('Y-m-d') }}" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="font-weight-bold small">Waktu Kunjungan <span class="text-danger">*</span></label>
+                        <select name="survey_time" class="form-control" required>
+                            <option value="09:00 - 11:00">Pagi (09:00 - 11:00 WIB)</option>
+                            <option value="13:00 - 15:00" selected>Siang (13:00 - 15:00 WIB)</option>
+                            <option value="16:00 - 18:00">Sore (16:00 - 18:00 WIB)</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="font-weight-bold small">Tipe Survey <span class="text-danger">*</span></label>
+                        <select name="survey_type" class="form-control" required>
+                            <option value="offline" selected>Survey Langsung (Datang ke Lokasi)</option>
+                            <option value="online">Survey Virtual (Video Call WhatsApp)</option>
+                        </select>
+                    </div>
+                    <div class="form-group mb-0">
+                        <label class="font-weight-bold small">Catatan Tambahan</label>
+                        <textarea name="notes" class="form-control" rows="2" placeholder="Contoh: Datang bersama orang tua"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-dismiss="modal">Batal</button>
+                    <button type="submit" class="btn btn-primary font-weight-bold">Kirim Pengajuan Survey</button>
+                </div>
+            </form>
+        @else
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title font-weight-bold">Masuk untuk Mengajukan Survey</h5>
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+                <div class="modal-body text-center py-4">
+                    <i class="fa fa-user-lock fa-3x mb-3 text-primary"></i>
+                    <p class="mb-3">Silakan login atau daftar akun terlebih dahulu untuk menjadwalkan survey kos bersama pemilik.</p>
+                    <a href="{{ route('login') }}" class="btn btn-primary px-4 font-weight-bold">Login Sekarang</a>
+                </div>
+            </div>
+        @endauth
+    </div>
+</div>
 @endsection

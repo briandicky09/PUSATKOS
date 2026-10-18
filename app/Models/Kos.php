@@ -25,12 +25,16 @@ class Kos extends Model
         'address',
         'thumbnail',
         'status',
+        'verification_status',
+        'verified_at',
+        'rejection_note',
     ];
 
     protected function casts(): array
     {
         return [
             'price' => 'decimal:2',
+            'verified_at' => 'datetime',
         ];
     }
 
@@ -56,6 +60,46 @@ class Kos extends Model
     public function photos(): HasMany
     {
         return $this->hasMany(KosPhoto::class, 'kos_id')->orderBy('sort_order', 'asc');
+    }
+
+    /**
+     * Seluruh kamar inventaris milik kos ini.
+     */
+    public function rooms(): HasMany
+    {
+        return $this->hasMany(Room::class, 'kos_id')->orderBy('room_number', 'asc');
+    }
+
+    /**
+     * Seluruh ulasan terverifikasi milik kos ini.
+     */
+    public function reviews(): HasMany
+    {
+        return $this->hasMany(Review::class, 'kos_id')->latest();
+    }
+
+    /**
+     * Seluruh jadwal survey untuk kos ini.
+     */
+    public function surveys(): HasMany
+    {
+        return $this->hasMany(Survey::class, 'kos_id')->latest();
+    }
+
+    /**
+     * Seluruh komplain atau laporan kerusakan fasilitas.
+     */
+    public function complaints(): HasMany
+    {
+        return $this->hasMany(Complaint::class, 'kos_id')->latest();
+    }
+
+    /**
+     * Percakapan chat terkait kos ini.
+     */
+    public function conversations(): HasMany
+    {
+        return $this->hasMany(Conversation::class, 'kos_id');
     }
 
     /**
@@ -88,6 +132,63 @@ class Kos extends Model
     public function getThumbnailAttribute($value): string
     {
         return $value ?: 'assets/img/kos/1.png';
+    }
+
+    /**
+     * Accessor jumlah kamar yang tersedia.
+     */
+    public function getAvailableRoomsAttribute(): int
+    {
+        if ($this->relationLoaded('rooms')) {
+            $total = $this->rooms->where('status', 'available')->count();
+            return $total;
+        }
+
+        $count = $this->rooms()->where('status', 'available')->count();
+        if ($count > 0) {
+            return $count;
+        }
+
+        // Jika belum ada kamar terdaftar di tabel rooms, fallback ke 1 jika status active
+        return $this->status === 'active' ? 1 : 0;
+    }
+
+    /**
+     * Accessor total kamar.
+     */
+    public function getTotalRoomsAttribute(): int
+    {
+        if ($this->relationLoaded('rooms')) {
+            return $this->rooms->count();
+        }
+
+        return $this->rooms()->count();
+    }
+
+    /**
+     * Accessor rating rata-rata dari review riil di database.
+     */
+    public function getRatingAttribute(): float
+    {
+        if ($this->relationLoaded('reviews')) {
+            $avg = $this->reviews->avg('rating');
+            return $avg ? round((float) $avg, 1) : 0.0;
+        }
+
+        $avg = $this->reviews()->avg('rating');
+        return $avg ? round((float) $avg, 1) : 0.0;
+    }
+
+    /**
+     * Accessor total review dari database.
+     */
+    public function getReviewCountAttribute(): int
+    {
+        if ($this->relationLoaded('reviews')) {
+            return $this->reviews->count();
+        }
+
+        return $this->reviews()->count();
     }
 
     /**

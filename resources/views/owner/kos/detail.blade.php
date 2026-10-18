@@ -68,6 +68,7 @@
                             </div>
                             <div class="border rounded p-3">
                                 <h6 class="font-weight-bold">Aksi</h6>
+                                <a href="{{ route('owner.kos.rooms.index', $kos['slug']) }}" class="btn btn-outline-info btn-sm mb-2 d-block"><i class="fa fa-bed mr-1"></i> Kelola Kamar (Inventaris)</a>
                                 <a href="{{ route('owner.kos.edit', $kos['slug']) }}" class="btn btn-outline-primary btn-sm mb-2 d-block">Edit Kos</a>
                                 <form action="{{ route('owner.kos.destroy', $kos['slug']) }}" method="POST" onsubmit="return confirm('Apakah Anda yakin ingin menghapus kos ini?');">
                                     @csrf

@@ -98,6 +98,22 @@
                                         @enderror
                                     </div>
                                 </div>
+                                @if(isset($availableRooms) && $availableRooms->isNotEmpty())
+                                <div class="form-group">
+                                    <label class="pk-form-label" for="room_id">Pilih Nomor Kamar Tersedia <span class="text-muted font-weight-normal">(opsional)</span></label>
+                                    <select id="room_id" name="room_id" class="form-control @error('room_id') is-invalid @enderror">
+                                        <option value="">Pilih kamar otomatis / dialokasikan pemilik</option>
+                                        @foreach($availableRooms as $room)
+                                            <option value="{{ $room->id }}" {{ old('room_id') == $room->id ? 'selected' : '' }}>
+                                                Kamar {{ $room->room_number }} ({{ $room->type ?: 'Standard' }}) - Rp {{ number_format($room->effective_price, 0, ',', '.') }}/bln
+                                            </option>
+                                        @endforeach
+                                    </select>
+                                    @error('room_id')
+                                        <div class="invalid-feedback d-block">{{ $message }}</div>
+                                    @enderror
+                                </div>
+                                @endif
                                 <div class="form-group">
                                     <label class="pk-form-label" for="notes">Catatan <span class="text-muted font-weight-normal">(opsional)</span></label>
                                     <textarea id="notes" name="notes" rows="3" class="form-control @error('notes') is-invalid @enderror" placeholder="Contoh: membutuhkan parkir motor">{{ old('notes') }}</textarea>

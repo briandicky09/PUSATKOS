@@ -328,9 +328,52 @@
                             </div>
                             @elseif(in_array(data_get($invoice, 'status'), ['unpaid', 'Belum Dibayar']))
                             <div class="pk-inv-divider"></div>
-                            <div class="alert alert-warning mb-0" style="border-radius: 6px;">
+                            <div class="alert alert-warning mb-3" style="border-radius: 6px;">
                                 <i class="fa fa-exclamation-triangle mr-2"></i>
                                 Invoice ini belum dibayar. Batas pembayaran (jatuh tempo): <strong>{{ data_get($invoice, 'due_date') ? \Carbon\Carbon::parse(data_get($invoice, 'due_date'))->format('d M Y') : '-' }}</strong>.
+                            </div>
+
+                            <!-- Petunjuk Transfer & Unggah Bukti -->
+                            <div class="card border mb-3">
+                                <div class="card-header bg-light py-2">
+                                    <h6 class="mb-0 font-weight-bold" style="font-size: 14px;"><i class="fa fa-university mr-2 text-primary"></i>Rekening Resmi PUSATKOS</h6>
+                                </div>
+                                <div class="card-body py-3">
+                                    <div class="row">
+                                        <div class="col-sm-6 mb-2">
+                                            <div class="small text-muted">Bank BCA</div>
+                                            <strong>8028621673</strong> <span class="small text-muted">(a.n PT PUSATKOS INDONESIA)</span>
+                                        </div>
+                                        <div class="col-sm-6 mb-2">
+                                            <div class="small text-muted">Bank Mandiri</div>
+                                            <strong>1370019283741</strong> <span class="small text-muted">(a.n PT PUSATKOS INDONESIA)</span>
+                                        </div>
+                                    </div>
+                                    <form action="{{ route('member.payment.confirm') }}" method="POST" enctype="multipart/form-data" class="mt-3 pt-3 border-top">
+                                        @csrf
+                                        <input type="hidden" name="invoice_id" value="{{ data_get($invoice, 'id') }}">
+                                        <input type="hidden" name="invoice_number" value="{{ data_get($invoice, 'invoice_number') }}">
+                                        <div class="form-row align-items-end">
+                                            <div class="col-md-5 form-group mb-2">
+                                                <label class="small font-weight-bold">Metode Pembayaran</label>
+                                                <select name="payment_method" class="form-control form-control-sm" required>
+                                                    <option value="transfer_bank">Transfer Bank (BCA / Mandiri)</option>
+                                                    <option value="virtual_account">Virtual Account</option>
+                                                    <option value="e_wallet">E-Wallet (QRIS / GoPay / OVO)</option>
+                                                </select>
+                                            </div>
+                                            <div class="col-md-4 form-group mb-2">
+                                                <label class="small font-weight-bold">Unggah Bukti Struk</label>
+                                                <input type="file" name="payment_proof" class="form-control-file" accept="image/*" required>
+                                            </div>
+                                            <div class="col-md-3 form-group mb-2">
+                                                <button type="submit" class="btn btn-success btn-sm btn-block">
+                                                    <i class="fa fa-upload mr-1"></i> Kirim Bukti
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </form>
+                                </div>
                             </div>
                             @endif
 

@@ -4,8 +4,19 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreBookingRequest;
 use App\Models\Booking;
+use App\Models\Complaint;
+use App\Models\Conversation;
 use App\Models\Invoice;
 use App\Models\Kos;
+use App\Models\LeaseExtension;
+use App\Models\Message;
+use App\Models\Payment;
+use App\Models\Review;
+use App\Models\Room;
+use App\Models\Survey;
+use App\Notifications\BookingCreatedNotification;
+use App\Services\BookingService;
+use App\Services\PaymentGatewayService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -15,69 +26,38 @@ use Illuminate\View\View;
 
 class MemberController extends Controller
 {
+    protected BookingService $bookingService;
+
+    public function __construct(BookingService $bookingService)
+    {
+        $this->bookingService = $bookingService;
+    }
+
     /**
      * Form booking kos.
      */
     public function booking(string $slug): View
     {
         $kos = $this->findKos($slug);
+        $availableRooms = $kos->rooms()->where('status', 'available')->get();
 
-        return view('member.booking.index', compact('kos'));
+        return view('member.booking.index', compact('kos', 'availableRooms'));
     }
 
     /**
-     * Menyimpan data booking baru ke database.
+     * Menyimpan data booking baru ke database dengan proteksi transaksi & double-booking.
      */
     public function store(StoreBookingRequest $request, string $slug): RedirectResponse
     {
         $kos = $this->findKos($slug);
         $validated = $request->validated();
 
-        $durationMonths = (int) $validated['duration_months'];
-        $startDate = Carbon::parse($validated['start_date']);
-        $endDate = $startDate->copy()->addMonths($durationMonths);
+        $booking = $this->bookingService->createBooking($validated, $kos, (int) $request->user()->id);
 
-        // Perhitungan finansial strictly server-side
-        $kosPrice = (float) $kos->price;
-        $subtotal = $kosPrice * $durationMonths;
-        $adminFee = Booking::DEFAULT_ADMIN_FEE;
-        $totalAmount = $subtotal + $adminFee;
-
-        $booking = DB::transaction(function () use (
-            $request,
-            $kos,
-            $validated,
-            $durationMonths,
-            $startDate,
-            $endDate,
-            $kosPrice,
-            $subtotal,
-            $adminFee,
-            $totalAmount
-        ) {
-            $booking = Booking::create([
-                'customer_id' => $request->user()->id,
-                'kos_id' => $kos->id,
-                'booking_code' => Booking::generateBookingCode(),
-                'tenant_name' => $validated['tenant_name'],
-                'tenant_phone' => $validated['tenant_phone'],
-                'tenant_email' => $validated['tenant_email'],
-                'start_date' => $startDate->format('Y-m-d'),
-                'end_date' => $endDate->format('Y-m-d'),
-                'duration_months' => $durationMonths,
-                'kos_price' => $kosPrice,
-                'subtotal' => $subtotal,
-                'admin_fee' => $adminFee,
-                'total_amount' => $totalAmount,
-                'notes' => $validated['notes'] ?? null,
-                'status' => 'pending',
-            ]);
-
-            // Buat Invoice secara otomatis di dalam DB::transaction yang sama
-            Invoice::createFromBooking($booking);
-
-            return $booking;
-        });
+        // Notifikasi ke owner kos
+        if ($kos->owner) {
+            $kos->owner->notify(new BookingCreatedNotification($booking));
+        }
 
         return redirect()
             ->route('member.booking.show', $booking->booking_code)
@@ -89,7 +69,7 @@ class MemberController extends Controller
      */
     public function show(string $bookingCode): View
     {
-        $booking = Booking::with(['kos.owner', 'customer'])
+        $booking = Booking::with(['kos.owner', 'room', 'customer', 'invoice.payments'])
             ->where('booking_code', $bookingCode)
             ->firstOrFail();
 
@@ -114,10 +94,19 @@ class MemberController extends Controller
             'check_in' => ['required', 'date'],
             'duration' => ['required', 'integer', 'min:1', 'max:12'],
             'notes' => ['nullable', 'string', 'max:500'],
+            'room_id' => ['nullable', 'integer'],
         ]);
 
         $booking['duration_label'] = $booking['duration'] . ' Bulan';
-        $booking['subtotal'] = $kos['price'] * $booking['duration'];
+        $price = $kos->price;
+        if (!empty($booking['room_id'])) {
+            $selectedRoom = Room::find($booking['room_id']);
+            if ($selectedRoom) {
+                $price = $selectedRoom->effective_price;
+            }
+        }
+
+        $booking['subtotal'] = $price * $booking['duration'];
         $booking['admin_fee'] = 25000;
         $booking['total'] = $booking['subtotal'] + $booking['admin_fee'];
 
@@ -125,13 +114,38 @@ class MemberController extends Controller
     }
 
     /**
-     * Konfirmasi pembayaran dan kembali ke daftar invoice.
+     * Konfirmasi pembayaran dan proses pelunasan / unggah bukti.
      */
-    public function confirmPayment(Request $request)
+    public function confirmPayment(Request $request, PaymentGatewayService $gatewayService)
     {
-        $request->validate([
+        $validated = $request->validate([
             'payment_method' => ['required', 'string', 'max:50'],
+            'invoice_id' => ['nullable', 'integer', 'exists:invoices,id'],
+            'invoice_number' => ['nullable', 'string'],
+            'payment_proof' => ['nullable', 'file', 'image', 'max:4096'],
         ]);
+
+        $invoice = null;
+        if (!empty($validated['invoice_id'])) {
+            $invoice = Invoice::where('id', $validated['invoice_id'])->where('customer_id', Auth::id())->first();
+        } elseif (!empty($validated['invoice_number'])) {
+            $invoice = Invoice::where('invoice_number', $validated['invoice_number'])->where('customer_id', Auth::id())->first();
+        }
+
+        if ($invoice && $request->hasFile('payment_proof')) {
+            $path = $request->file('payment_proof')->store('payments', 'public');
+            Payment::create([
+                'invoice_id' => $invoice->id,
+                'payment_code' => 'PAY-' . now()->format('Ymd') . '-' . strtoupper(\Illuminate\Support\Str::random(6)),
+                'payment_method' => $validated['payment_method'],
+                'amount' => $invoice->total_amount,
+                'payment_proof' => 'storage/' . $path,
+                'status' => 'pending',
+            ]);
+
+            return redirect()->route('member.invoice.show', $invoice->invoice_number)
+                ->with('success', 'Bukti transfer berhasil diunggah! Pembayaran Anda sedang diverifikasi oleh pemilik/admin.');
+        }
 
         return redirect()->route('member.invoice.index')->with('success', 'Booking berhasil dibuat. Silakan ikuti instruksi pembayaran pada invoice Anda.');
     }
@@ -190,34 +204,144 @@ class MemberController extends Controller
     }
 
     /**
-     * Halaman notifikasi member.
+     * Halaman notifikasi member (berdasarkan data database nyata).
      */
-    public function notifikasi(): View
+    public function notifikasi(Request $request): View
     {
-        $notifications = [
-            [
-                'title' => 'Tagihan Baru',
-                'message' => 'Tagihan untuk Kos Putri Melati bulan ini telah terbit. Segera lakukan pembayaran.',
-                'time' => '2 jam yang lalu',
-                'is_read' => false,
-                'icon' => 'fa-file-invoice text-danger',
-            ],
-            [
-                'title' => 'Pengingat Pembayaran',
-                'message' => 'Jatuh tempo pembayaran tagihan Kos Putri Melati adalah 3 hari lagi.',
-                'time' => '1 hari yang lalu',
-                'is_read' => true,
-                'icon' => 'fa-clock text-warning',
-            ],
-            [
-                'title' => 'Booking Dikonfirmasi',
-                'message' => 'Booking Anda untuk Kos Putri Melati telah dikonfirmasi oleh pemilik.',
-                'time' => '3 hari yang lalu',
-                'is_read' => true,
-                'icon' => 'fa-check text-success',
-            ],
-        ];
+        $dbNotifications = $request->user()->notifications()->latest()->take(25)->get();
+
+        $notifications = [];
+        foreach ($dbNotifications as $n) {
+            $data = $n->data;
+            $notifications[] = [
+                'title' => $data['title'] ?? 'Notifikasi',
+                'message' => $data['message'] ?? '',
+                'time' => $n->created_at->diffForHumans(),
+                'is_read' => $n->read_at !== null,
+                'icon' => $data['icon'] ?? 'fa-info-circle text-primary',
+            ];
+        }
 
         return view('member.notifikasi.index', compact('notifications'));
+    }
+
+    /**
+     * Kirim ulasan dan rating terverifikasi setelah sewa.
+     */
+    public function storeReview(Request $request, Booking $booking): RedirectResponse
+    {
+        if ((int) $booking->customer_id !== (int) Auth::id()) {
+            abort(403, 'Akses ditolak.');
+        }
+
+        // Syarat: booking harus sudah lunas/aktif atau selesai
+        $isEligible = in_array($booking->status, ['active', 'completed']) || ($booking->invoice && $booking->invoice->status === 'paid');
+        if (!$isEligible) {
+            return redirect()->back()->with('error', 'Anda hanya dapat memberikan ulasan setelah pembayaran sewa terverifikasi.');
+        }
+
+        if (Review::where('booking_id', $booking->id)->exists()) {
+            return redirect()->back()->with('error', 'Anda sudah memberikan ulasan untuk sewa ini.');
+        }
+
+        $validated = $request->validate([
+            'rating' => ['required', 'integer', 'min:1', 'max:5'],
+            'comment' => ['required', 'string', 'min:5', 'max:1000'],
+        ]);
+
+        Review::create([
+            'user_id' => Auth::id(),
+            'kos_id' => $booking->kos_id,
+            'booking_id' => $booking->id,
+            'rating' => $validated['rating'],
+            'comment' => $validated['comment'],
+        ]);
+
+        return redirect()->back()->with('success', 'Terima kasih! Ulasan Anda telah berhasil dikirim.');
+    }
+
+    /**
+     * Ajukan jadwal survey kos.
+     */
+    public function storeSurvey(Request $request, Kos $kos): RedirectResponse
+    {
+        $validated = $request->validate([
+            'survey_date' => ['required', 'date', 'after_or_equal:today'],
+            'survey_time' => ['required', 'string', 'max:50'],
+            'survey_type' => ['required', 'in:offline,online'],
+            'notes' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $validated['kos_id'] = $kos->id;
+        $validated['customer_id'] = Auth::id();
+        $validated['status'] = 'pending';
+
+        Survey::create($validated);
+
+        return redirect()->back()->with('success', 'Jadwal survey berhasil diajukan. Pemilik kos akan segera mengonfirmasi jadwal Anda.');
+    }
+
+    /**
+     * Ajukan tiket komplain / laporan kerusakan fasilitas.
+     */
+    public function storeComplaint(Request $request, Kos $kos): RedirectResponse
+    {
+        $validated = $request->validate([
+            'title' => ['required', 'string', 'max:150'],
+            'description' => ['required', 'string', 'max:1000'],
+            'room_id' => ['nullable', 'integer', 'exists:rooms,id'],
+        ]);
+
+        $activeBooking = Booking::where('customer_id', Auth::id())
+            ->where('kos_id', $kos->id)
+            ->whereIn('status', ['confirmed', 'active'])
+            ->first();
+
+        Complaint::create([
+            'kos_id' => $kos->id,
+            'customer_id' => Auth::id(),
+            'booking_id' => $activeBooking?->id,
+            'room_id' => $validated['room_id'] ?? $activeBooking?->room_id,
+            'title' => $validated['title'],
+            'description' => $validated['description'],
+            'status' => 'submitted',
+        ]);
+
+        return redirect()->back()->with('success', 'Laporan Anda telah dikirimkan ke pemilik kos.');
+    }
+
+    /**
+     * Ajukan perpanjangan masa sewa.
+     */
+    public function storeExtension(Request $request, Booking $booking): RedirectResponse
+    {
+        if ((int) $booking->customer_id !== (int) Auth::id()) {
+            abort(403, 'Akses ditolak.');
+        }
+
+        if (!in_array($booking->status, ['active', 'confirmed'])) {
+            return redirect()->back()->with('error', 'Hanya booking yang aktif yang dapat diperpanjang.');
+        }
+
+        $validated = $request->validate([
+            'duration_months' => ['required', 'integer', 'min:1', 'max:12'],
+        ]);
+
+        $duration = (int) $validated['duration_months'];
+        $startDate = Carbon::parse($booking->end_date);
+        $endDate = $startDate->copy()->addMonths($duration);
+        $totalAmount = (float) $booking->kos_price * $duration;
+
+        LeaseExtension::create([
+            'booking_id' => $booking->id,
+            'customer_id' => Auth::id(),
+            'duration_months' => $duration,
+            'start_date' => $startDate->toDateString(),
+            'end_date' => $endDate->toDateString(),
+            'total_amount' => $totalAmount,
+            'status' => 'pending',
+        ]);
+
+        return redirect()->back()->with('success', 'Pengajuan perpanjangan sewa telah dikirim ke pemilik kos.');
     }
 }
