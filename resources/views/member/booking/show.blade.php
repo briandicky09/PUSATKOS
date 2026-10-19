@@ -115,6 +115,127 @@
                             </div>
                         </div>
 
+                        <!-- Layanan & Fitur Penghuni (Review, Komplain, Perpanjangan Sewa) -->
+                        <div class="pk-booking-card mb-4">
+                            <div class="card-header d-flex justify-content-between align-items-center">
+                                <h4 class="mb-0">Fitur & Layanan Penghuni</h4>
+                                <span class="badge badge-primary px-2 py-1">Layanan Kamar</span>
+                            </div>
+                            <div class="card-body">
+                                @php
+                                    $isEligibleReview = in_array($booking->status, ['active', 'completed']) || ($booking->invoice && $booking->invoice->status === 'paid');
+                                    $isActiveRental = in_array($booking->status, ['active', 'confirmed']);
+                                    $hasPendingExt = $booking->leaseExtensions->where('status', 'pending')->first();
+                                @endphp
+
+                                <div class="row text-center mb-3">
+                                    {{-- Tombol Review --}}
+                                    <div class="col-sm-4 mb-2">
+                                        @if($booking->review)
+                                            <div class="p-2 border rounded bg-light">
+                                                <small class="text-muted d-block font-weight-bold">Ulasan Anda</small>
+                                                <span class="text-warning font-weight-bold"><i class="fa fa-star"></i> {{ $booking->review->rating }} / 5</span>
+                                            </div>
+                                        @elseif($isEligibleReview)
+                                            <button type="button" class="btn btn-warning btn-block btn-sm py-2 font-weight-bold text-dark" data-toggle="modal" data-target="#modalReview">
+                                                <i class="fa fa-star mr-1"></i> Beri Ulasan
+                                            </button>
+                                        @else
+                                            <button type="button" class="btn btn-light btn-block btn-sm py-2 text-muted" disabled title="Tersedia setelah pembayaran sewa lunas">
+                                                <i class="fa fa-star mr-1"></i> Beri Ulasan
+                                            </button>
+                                        @endif
+                                    </div>
+
+                                    {{-- Tombol Komplain --}}
+                                    <div class="col-sm-4 mb-2">
+                                        @if($isActiveRental)
+                                            <button type="button" class="btn btn-outline-danger btn-block btn-sm py-2 font-weight-bold" data-toggle="modal" data-target="#modalComplaint">
+                                                <i class="fa fa-exclamation-triangle mr-1"></i> Lapor Kerusakan
+                                            </button>
+                                        @else
+                                            <button type="button" class="btn btn-light btn-block btn-sm py-2 text-muted" disabled title="Hanya untuk sewa aktif">
+                                                <i class="fa fa-exclamation-triangle mr-1"></i> Lapor Kerusakan
+                                            </button>
+                                        @endif
+                                    </div>
+
+                                    {{-- Tombol Perpanjangan --}}
+                                    <div class="col-sm-4 mb-2">
+                                        @if($hasPendingExt)
+                                            <div class="p-2 border rounded bg-warning text-dark small font-weight-bold">
+                                                <i class="fa fa-clock mr-1"></i> Perpanjangan Diproses
+                                            </div>
+                                        @elseif($isActiveRental)
+                                            <button type="button" class="btn btn-outline-primary btn-block btn-sm py-2 font-weight-bold" data-toggle="modal" data-target="#modalExtension">
+                                                <i class="fa fa-calendar-plus mr-1"></i> Perpanjang Sewa
+                                            </button>
+                                        @else
+                                            <button type="button" class="btn btn-light btn-block btn-sm py-2 text-muted" disabled title="Hanya untuk sewa aktif">
+                                                <i class="fa fa-calendar-plus mr-1"></i> Perpanjang Sewa
+                                            </button>
+                                        @endif
+                                    </div>
+                                </div>
+
+                                {{-- Ulasan yang sudah diberikan --}}
+                                @if($booking->review)
+                                    <div class="p-3 bg-light rounded mb-3 border">
+                                        <div class="d-flex justify-content-between mb-1">
+                                            <strong>Ulasan Anda:</strong>
+                                            <span class="text-warning">
+                                                @for($i = 1; $i <= 5; $i++)
+                                                    <i class="fa fa-star{{ $i <= $booking->review->rating ? '' : '-o' }}"></i>
+                                                @endfor
+                                            </span>
+                                        </div>
+                                        <p class="mb-0 text-muted small font-italic">"{{ $booking->review->comment }}"</p>
+                                    </div>
+                                @endif
+
+                                {{-- Riwayat Laporan Kerusakan --}}
+                                @if($booking->complaints->isNotEmpty())
+                                    <hr>
+                                    <h6 class="font-weight-bold small text-uppercase text-muted mb-2"><i class="fa fa-history mr-1"></i> Riwayat Laporan Komplain</h6>
+                                    <ul class="list-group list-group-flush small mb-3">
+                                        @foreach($booking->complaints as $c)
+                                            <li class="list-group-item d-flex justify-content-between align-items-center px-0 py-2">
+                                                <div>
+                                                    <strong class="d-block">{{ $c->title }}</strong>
+                                                    <span class="text-muted">{{ $c->created_at->format('d M Y H:i') }}</span>
+                                                    @if($c->owner_notes)
+                                                        <div class="text-info mt-1"><i class="fa fa-reply mr-1"></i> Catatan Pemilik: {{ $c->owner_notes }}</div>
+                                                    @endif
+                                                </div>
+                                                <span class="badge badge-{{ $c->status === 'resolved' ? 'success' : ($c->status === 'in_progress' ? 'info' : 'warning') }}">
+                                                    {{ $c->status_label }}
+                                                </span>
+                                            </li>
+                                        @endforeach
+                                    </ul>
+                                @endif
+
+                                {{-- Riwayat Perpanjangan Sewa --}}
+                                @if($booking->leaseExtensions->isNotEmpty())
+                                    <hr>
+                                    <h6 class="font-weight-bold small text-uppercase text-muted mb-2"><i class="fa fa-sync mr-1"></i> Riwayat Pengajuan Perpanjangan</h6>
+                                    <ul class="list-group list-group-flush small mb-0">
+                                        @foreach($booking->leaseExtensions as $ext)
+                                            <li class="list-group-item d-flex justify-content-between align-items-center px-0 py-2">
+                                                <div>
+                                                    <strong>Perpanjangan {{ $ext->duration_months }} Bulan</strong>
+                                                    <div class="text-muted">Sampai: {{ $ext->end_date->format('d M Y') }} &bull; Rp {{ number_format($ext->total_amount, 0, ',', '.') }}</div>
+                                                </div>
+                                                <span class="badge badge-{{ $ext->status === 'approved' ? 'success' : ($ext->status === 'rejected' ? 'danger' : 'warning') }}">
+                                                    {{ $ext->status_label }}
+                                                </span>
+                                            </li>
+                                        @endforeach
+                                    </ul>
+                                @endif
+                            </div>
+                        </div>
+
                         <div class="d-flex justify-content-between align-items-center flex-wrap">
                             <a href="{{ route('member.kos.index') }}" class="btn btn-outline-secondary mb-2">
                                 <i class="fa fa-arrow-left mr-2"></i>Cari Kos Lain
@@ -203,4 +324,125 @@
 
     @include('partials.footer')
 </div>
+
+<!-- Modal Beri Ulasan -->
+<div class="modal fade" id="modalReview" tabindex="-1" role="dialog" aria-labelledby="modalReviewLabel" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <form action="{{ route('member.review.store', $booking->id) }}" method="POST" class="modal-content">
+            @csrf
+            <div class="modal-header">
+                <h5 class="modal-title font-weight-bold" id="modalReviewLabel"><i class="fa fa-star text-warning mr-2"></i>Beri Ulasan & Rating</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted small">Bagikan pengalaman nyata Anda selama tinggal di <strong>{{ $booking->kos->title }}</strong> untuk membantu calon penyewa lainnya.</p>
+                <div class="form-group">
+                    <label class="font-weight-bold small">Rating Kepuasan <span class="text-danger">*</span></label>
+                    <select name="rating" class="form-control" required>
+                        <option value="5" selected>⭐⭐⭐⭐⭐ (5 - Sangat Puas / Istimewa)</option>
+                        <option value="4">⭐⭐⭐⭐ (4 - Puas / Nyaman)</option>
+                        <option value="3">⭐⭐⭐ (3 - Cukup / Standar)</option>
+                        <option value="2">⭐⭐ (2 - Kurang Puas)</option>
+                        <option value="1">⭐ (1 - Tidak Puas)</option>
+                    </select>
+                </div>
+                <div class="form-group mb-0">
+                    <label class="font-weight-bold small">Komentar Ulasan <span class="text-danger">*</span></label>
+                    <textarea name="comment" class="form-control" rows="4" minlength="5" maxlength="1000" required placeholder="Ceritakan kondisi kamar, kebersihan, keramahan pemilik, dan fasilitas..."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-dismiss="modal">Batal</button>
+                <button type="submit" class="btn btn-warning font-weight-bold">Kirim Ulasan</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal Ajukan Komplain -->
+<div class="modal fade" id="modalComplaint" tabindex="-1" role="dialog" aria-labelledby="modalComplaintLabel" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <form action="{{ route('member.complaint.store', $booking->kos->slug) }}" method="POST" class="modal-content">
+            @csrf
+            @if($booking->room_id)
+                <input type="hidden" name="room_id" value="{{ $booking->room_id }}">
+            @endif
+            <div class="modal-header">
+                <h5 class="modal-title font-weight-bold" id="modalComplaintLabel"><i class="fa fa-exclamation-triangle text-danger mr-2"></i>Lapor Kerusakan Fasilitas</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted small">Laporkan gangguan atau kerusakan fasilitas agar pemilik kos dapat segera melakukan perbaikan.</p>
+                <div class="form-group">
+                    <label class="font-weight-bold small">Judul Gangguan <span class="text-danger">*</span></label>
+                    <input type="text" name="title" class="form-control" maxlength="150" required placeholder="Contoh: AC kamar bocor / Lampu kamar mandi mati">
+                </div>
+                <div class="form-group mb-0">
+                    <label class="font-weight-bold small">Rincian Deskripsi Kerusakan <span class="text-danger">*</span></label>
+                    <textarea name="description" class="form-control" rows="4" maxlength="1000" required placeholder="Jelaskan secara detail kendala yang dialami..."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-dismiss="modal">Batal</button>
+                <button type="submit" class="btn btn-danger font-weight-bold">Kirim Laporan</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal Ajukan Perpanjangan Sewa -->
+<div class="modal fade" id="modalExtension" tabindex="-1" role="dialog" aria-labelledby="modalExtensionLabel" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <form action="{{ route('member.extension.store', $booking->id) }}" method="POST" class="modal-content">
+            @csrf
+            <div class="modal-header">
+                <h5 class="modal-title font-weight-bold" id="modalExtensionLabel"><i class="fa fa-calendar-plus text-primary mr-2"></i>Ajukan Perpanjangan Sewa</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted small">Perpanjang masa tinggal Anda di kos ini sebelum masa sewa aktif berakhir.</p>
+                <div class="form-group">
+                    <label class="font-weight-bold small">Pilih Durasi Tambahan <span class="text-danger">*</span></label>
+                    <select name="duration_months" id="extensionDuration" class="form-control" onchange="calculateExtensionPrice()" required>
+                        <option value="1">1 Bulan</option>
+                        <option value="2">2 Bulan</option>
+                        <option value="3">3 Bulan</option>
+                        <option value="6">6 Bulan</option>
+                        <option value="12">12 Bulan (1 Tahun)</option>
+                    </select>
+                </div>
+                <div class="p-3 bg-light rounded border">
+                    <div class="d-flex justify-content-between mb-1 small text-muted">
+                        <span>Harga Sewa / Bulan:</span>
+                        <span>Rp {{ number_format($booking->kos_price, 0, ',', '.') }}</span>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center font-weight-bold">
+                        <span>Estimasi Total Biaya:</span>
+                        <span class="text-primary h6 mb-0" id="extensionTotalPrice">Rp {{ number_format($booking->kos_price, 0, ',', '.') }}</span>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-dismiss="modal">Batal</button>
+                <button type="submit" class="btn btn-primary font-weight-bold">Kirim Pengajuan</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+function calculateExtensionPrice() {
+    const unitPrice = {{ (float) $booking->kos_price }};
+    const select = document.getElementById('extensionDuration');
+    const months = parseInt(select.value, 10) || 1;
+    const total = unitPrice * months;
+    document.getElementById('extensionTotalPrice').innerText = 'Rp ' + total.toLocaleString('id-ID');
+}
+</script>
 @endsection

@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Middleware\EnsureMemberPrefix;
+use App\Http\Middleware\EnsureUserHasRole;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -12,6 +14,11 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
+        // Pengecualian CSRF untuk webhook payment gateway eksternal
+        $middleware->validateCsrfTokens(except: [
+            'webhook/payment',
+        ]);
+
         // Redirect guest (belum login) ke halaman login
         $middleware->redirectGuestsTo(fn () => route('login'));
 
@@ -26,13 +33,13 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // Pastikan pengguna dengan peran member selalu menggunakan prefix /member
         $middleware->web(append: [
-            \App\Http\Middleware\EnsureMemberPrefix::class,
+            EnsureMemberPrefix::class,
         ]);
 
         // Alias middleware untuk role authorization
         $middleware->alias([
-            'role' => \App\Http\Middleware\EnsureUserHasRole::class,
-            'member.prefix' => \App\Http\Middleware\EnsureMemberPrefix::class,
+            'role' => EnsureUserHasRole::class,
+            'member.prefix' => EnsureMemberPrefix::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

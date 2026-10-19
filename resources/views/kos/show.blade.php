@@ -13,6 +13,24 @@
 
     @include('partials.alert')
 
+    @if($isAdminPreview ?? false)
+        <div class="alert alert-warning border-0 rounded-0 mb-0 py-3 text-center" style="background-color: #fff3cd; color: #856404; z-index: 100;">
+            <div class="container d-flex justify-content-between align-items-center flex-wrap">
+                <div>
+                    <i class="fa fa-shield-alt mr-2 text-warning"></i>
+                    <strong>Pratinjau Moderasi Admin</strong> &mdash; Status Listing: 
+                    <span class="badge badge-{{ ($kos['status'] ?? '') === 'active' ? 'success' : 'secondary' }} text-uppercase">{{ $kos['status'] ?? 'inactive' }}</span>
+                    (Verifikasi: <span class="badge badge-{{ ($kos['verification_status'] ?? '') === 'verified' ? 'success' : (($kos['verification_status'] ?? '') === 'pending' ? 'warning' : 'danger') }} text-uppercase">{{ $kos['verification_status'] ?? 'pending' }}</span>)
+                </div>
+                <div class="mt-2 mt-md-0">
+                    <a href="{{ route('admin.moderasi') }}" class="btn btn-sm btn-outline-dark">
+                        <i class="fa fa-arrow-left mr-1"></i> Kembali ke Antrean Moderasi
+                    </a>
+                </div>
+            </div>
+        </div>
+    @endif
+
     <main id="ts-main">
 
         <!--BREADCRUMB
@@ -21,8 +39,13 @@
             <div class="container">
                 <nav aria-label="breadcrumb">
                     <ol class="breadcrumb">
-                        <li class="breadcrumb-item"><a href="{{ $isMemberArea ? route('member.home') : route('home') }}">Home</a></li>
-                        <li class="breadcrumb-item"><a href="{{ $isMemberArea ? route('member.kos.index') : route('kos.index') }}">Cari Kos</a></li>
+                        @if($isAdminPreview ?? false)
+                            <li class="breadcrumb-item"><a href="{{ route('admin.dashboard') }}">Admin</a></li>
+                            <li class="breadcrumb-item"><a href="{{ route('admin.moderasi') }}">Moderasi</a></li>
+                        @else
+                            <li class="breadcrumb-item"><a href="{{ $isMemberArea ? route('member.home') : route('home') }}">Home</a></li>
+                            <li class="breadcrumb-item"><a href="{{ $isMemberArea ? route('member.kos.index') : route('kos.index') }}">Cari Kos</a></li>
+                        @endif
                         <li class="breadcrumb-item active" aria-current="page">{{ $kos['title'] }}</li>
                     </ol>
                 </nav>
@@ -275,28 +298,39 @@
                                 </div>
                             </div>
 
-                            @foreach($kos['reviews'] ?? [] as $review)
+                            @php
+                                $reviewItems = $kos->reviews ?? $kos['reviews'] ?? collect();
+                            @endphp
+                            @forelse($reviewItems as $review)
                             <article class="pk-review-item mb-3">
                                 <div class="d-flex justify-content-between align-items-start">
                                     <div class="d-flex align-items-center">
                                         <div class="pk-review-item__avatar"><i class="fa fa-user"></i></div>
                                         <div>
-                                            <h5 class="mb-1">{{ $review['name'] }}</h5>
-                                            <small class="text-muted">{{ $review['date'] }}</small>
+                                            <h5 class="mb-1">{{ is_object($review) ? ($review->user->name ?? 'Penyewa Terverifikasi') : ($review['name'] ?? 'Penyewa Terverifikasi') }}</h5>
+                                            <small class="text-muted">{{ is_object($review) ? ($review->created_at ? $review->created_at->format('d M Y') : '') : ($review['date'] ?? '') }}</small>
                                         </div>
                                     </div>
-                                    <span class="pk-review-item__score"><i class="fa fa-star"></i> {{ number_format($review['score'], 1) }}</span>
+                                    <span class="pk-review-item__score">
+                                        <i class="fa fa-star text-warning"></i> {{ number_format(is_object($review) ? ($review->rating ?? 0) : ($review['score'] ?? 0), 1) }}
+                                    </span>
                                 </div>
-                                <p class="mb-0 mt-3">{{ $review['comment'] }}</p>
+                                <p class="mb-0 mt-3">{{ is_object($review) ? $review->comment : ($review['comment'] ?? '') }}</p>
 
-                                @if(!empty($review['reply']))
+                                @if(!empty(is_object($review) ? $review->reply : ($review['reply'] ?? null)))
                                 <div class="pk-review-item__reply mt-2">
                                     <strong>Balasan dari Pemilik Kos</strong>
-                                    <p class="mb-0 mt-1">{{ $review['reply'] }}</p>
+                                    <p class="mb-0 mt-1">{{ is_object($review) ? $review->reply : $review['reply'] }}</p>
                                 </div>
                                 @endif
                             </article>
-                            @endforeach
+                            @empty
+                            <div class="text-center py-4 bg-light rounded text-muted">
+                                <i class="fa fa-comment-slash fa-2x mb-2 text-muted"></i>
+                                <p class="mb-0 font-weight-bold">Belum ada ulasan untuk kos ini.</p>
+                                <small>Ulasan terverifikasi akan muncul setelah penyewa menyelesaikan masa sewa.</small>
+                            </div>
+                            @endforelse
                         </section>
 
                     </div>
@@ -326,10 +360,16 @@
                                 <hr class="my-3">
 
                                 <div class="d-flex flex-column" style="gap: 10px;">
-                                    <a href="{{ route('member.booking.create', $kos['slug']) }}"
-                                        class="btn btn-primary btn-block btn-lg font-weight-bold py-3 shadow-sm">
-                                        <i class="fa fa-calendar-check mr-2"></i>Ajukan Sewa
-                                    </a>
+                                    @if($isAdminPreview ?? false)
+                                        <button class="btn btn-secondary btn-block btn-lg font-weight-bold py-3 shadow-sm" disabled title="Pemesanan dinonaktifkan dalam mode pratinjau moderasi admin">
+                                            <i class="fa fa-eye mr-2"></i>Mode Pratinjau Moderasi
+                                        </button>
+                                    @else
+                                        <a href="{{ route('member.booking.create', $kos['slug']) }}"
+                                            class="btn btn-primary btn-block btn-lg font-weight-bold py-3 shadow-sm">
+                                            <i class="fa fa-calendar-check mr-2"></i>Ajukan Sewa
+                                        </a>
+                                    @endif
 
                                     <a href="{{ auth()->check() ? route('member.chat.start', $kos['slug']) : route('login') }}"
                                         class="btn btn-outline-primary btn-block py-2 font-weight-bold">
@@ -473,27 +513,32 @@
 
                             <div class="d-flex justify-content-between">
 
-                                <a href="#" class="btn btn-light mr-2 w-100" data-toggle="tooltip"
-                                    data-placement="top" title="Tambah ke favorit">
-                                    <i class="far fa-star"></i>
-                                </a>
+                                @php
+                                    $isFavorited = auth()->check() && auth()->user()->hasFavorited($kos);
+                                @endphp
+                                <button type="button" class="btn btn-light mr-2 w-100" id="btnFavoriteKos" data-toggle="tooltip"
+                                    data-placement="top" title="{{ $isFavorited ? 'Hapus dari favorit' : 'Tambah ke favorit' }}" onclick="toggleFavorite()">
+                                    <i class="{{ $isFavorited ? 'fas fa-heart text-danger' : 'far fa-heart' }}" id="favHeartIcon"></i>
+                                </button>
 
-                                <a href="#" class="btn btn-light mr-2 w-100" data-toggle="tooltip"
-                                    data-placement="top" title="Cetak">
+                                <button type="button" class="btn btn-light mr-2 w-100" data-toggle="tooltip"
+                                    data-placement="top" title="Cetak Brosur Kos" onclick="window.print()">
                                     <i class="fa fa-print"></i>
-                                </a>
+                                </button>
 
-                                <a href="#" class="btn btn-light mr-2 w-100" data-toggle="tooltip"
-                                    data-placement="top" title="Bandingkan">
+                                <button type="button" class="btn btn-light mr-2 w-100" data-toggle="tooltip"
+                                    data-placement="top" title="Bandingkan Kos Serupa" onclick="compareKos()">
                                     <i class="fa fa-exchange-alt"></i>
-                                </a>
+                                </button>
 
-                                <a href="#" class="btn btn-light w-100" data-toggle="tooltip" data-placement="top"
-                                    title="Bagikan">
+                                <button type="button" class="btn btn-light w-100" data-toggle="tooltip" data-placement="top"
+                                    title="Bagikan Kos" onclick="shareKos()">
                                     <i class="fa fa-share-alt"></i>
-                                </a>
+                                </button>
 
                             </div>
+
+                            <div id="favoriteAlertBox" class="mt-2" style="display: none;"></div>
 
                         </section>
 
@@ -627,4 +672,149 @@
         @endauth
     </div>
 </div>
+
+<style>
+@media print {
+    #ts-header, #ts-secondary-navigation, #actions, .pk-no-print, #surveyModal, #ts-footer, .breadcrumb {
+        display: none !important;
+    }
+    body, #ts-main {
+        background: #fff !important;
+    }
+}
+</style>
+
+<script>
+function shareKos() {
+    const title = "{{ addslashes($kos['title'] ?? '') }}";
+    const text = "Lihat rekomendasi kos " + title + " di PUSATKOS:";
+    const url = window.location.href;
+
+    if (navigator.share) {
+        navigator.share({
+            title: title,
+            text: text,
+            url: url
+        }).catch((err) => console.log('Share dibatalkan', err));
+    } else if (navigator.clipboard) {
+        navigator.clipboard.writeText(url).then(() => {
+            alert('Tautan kos berhasil disalin ke clipboard!');
+        }).catch(() => {
+            prompt('Salin tautan kos berikut:', url);
+        });
+    } else {
+        prompt('Salin tautan kos berikut:', url);
+    }
+}
+
+let favoriteLoading = false;
+
+function toggleFavorite() {
+    @guest
+        window.location.href = "{{ route('login') }}";
+        return;
+    @endguest
+
+    @auth
+        @if(!auth()->user()->isCustomer() && auth()->user()->role !== 'customer')
+            showFavoriteFeedback('Fitur simpan favorit hanya tersedia untuk akun pencari kos.', 'warning');
+            return;
+        @endif
+
+        if (favoriteLoading) return;
+        favoriteLoading = true;
+
+        const btn = document.getElementById('btnFavoriteKos');
+        const icon = document.getElementById('favHeartIcon');
+        const originalIconClass = icon ? icon.className : '';
+        if (btn) btn.disabled = true;
+
+        fetch("{{ route('member.favorites.toggle', $kos->id) }}", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+                "X-CSRF-TOKEN": "{{ csrf_token() }}"
+            }
+        })
+        .then(response => {
+            if (response.status === 401) {
+                window.location.href = "{{ route('login') }}";
+                return null;
+            }
+            if (!response.ok) {
+                return response.json().then(err => { throw new Error(err.message || 'Gagal mengubah status favorit.'); });
+            }
+            return response.json();
+        })
+        .then(data => {
+            if (!data) return;
+            if (icon) {
+                if (data.is_favorited) {
+                    icon.className = 'fas fa-heart text-danger';
+                    if (btn) {
+                        btn.setAttribute('data-original-title', 'Hapus dari favorit');
+                        btn.setAttribute('title', 'Hapus dari favorit');
+                    }
+                } else {
+                    icon.className = 'far fa-heart';
+                    if (btn) {
+                        btn.setAttribute('data-original-title', 'Tambah ke favorit');
+                        btn.setAttribute('title', 'Tambah ke favorit');
+                    }
+                }
+                if (window.$ && $(btn).tooltip) {
+                    $(btn).tooltip('hide');
+                }
+            }
+            showFavoriteFeedback(data.message, 'success');
+        })
+        .catch(error => {
+            console.error('Favorite error:', error);
+            if (icon) {
+                icon.className = originalIconClass;
+            }
+            showFavoriteFeedback(error.message || 'Terjadi kesalahan saat memproses favorit.', 'danger');
+        })
+        .finally(() => {
+            favoriteLoading = false;
+            if (btn) btn.disabled = false;
+        });
+    @endauth
+}
+
+function showFavoriteFeedback(message, type) {
+    const alertBox = document.getElementById('favoriteAlertBox');
+    if (!alertBox) {
+        return;
+    }
+    const iconClass = type === 'success' ? 'fa-check-circle text-success' : (type === 'warning' ? 'fa-exclamation-triangle text-warning' : 'fa-exclamation-circle text-danger');
+    const alertClass = type === 'success' ? 'alert-success' : (type === 'warning' ? 'alert-warning' : 'alert-danger');
+    
+    alertBox.innerHTML = `
+        <div class="alert ${alertClass} alert-dismissible fade show small py-2 px-3 mb-0" role="alert" style="border-radius: 6px;">
+            <i class="fa ${iconClass} mr-2"></i>${message}
+            <button type="button" class="close py-2 px-3" data-dismiss="alert" aria-label="Close">
+                <span aria-hidden="true">&times;</span>
+            </button>
+        </div>
+    `;
+    alertBox.style.display = 'block';
+
+    setTimeout(() => {
+        if (alertBox && window.$) {
+            $(alertBox).find('.alert').alert('close');
+        }
+    }, 4500);
+}
+
+function compareKos() {
+    const similarSection = document.getElementById('similar-properties');
+    if (similarSection) {
+        similarSection.scrollIntoView({ behavior: 'smooth' });
+    } else {
+        alert('Fitur perbandingan properti: Silakan bandingkan fasilitas kos ini dengan opsi kos serupa di bagian bawah halaman.');
+    }
+}
+</script>
 @endsection

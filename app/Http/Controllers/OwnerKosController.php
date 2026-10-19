@@ -5,13 +5,18 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreKosRequest;
 use App\Http\Requests\UpdateKosRequest;
 use App\Models\Booking;
+use App\Models\Complaint;
 use App\Models\Facility;
 use App\Models\Invoice;
 use App\Models\Kos;
+use App\Models\LeaseExtension;
+use App\Models\Payment;
 use App\Models\Review;
 use App\Models\Room;
+use App\Models\Survey;
 use App\Notifications\BookingStatusChangedNotification;
 use App\Services\BookingService;
+use Carbon\Carbon;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -389,6 +394,7 @@ class OwnerKosController extends Controller
         foreach ($dbNotifications as $n) {
             $data = $n->data;
             $notifications[] = [
+                'id' => (string) $n->id,
                 'title' => $data['title'] ?? 'Notifikasi',
                 'message' => $data['message'] ?? '',
                 'time' => $n->created_at->diffForHumans(),
@@ -563,5 +569,297 @@ class OwnerKosController extends Controller
         $room->delete();
 
         return redirect()->back()->with('success', 'Kamar berhasil dihapus.');
+    }
+
+    /**
+     * Tampilkan berkas bukti transfer privat untuk owner pemilik properti.
+     */
+    public function paymentProof(Request $request, Payment $payment)
+    {
+        $invoice = $payment->invoice;
+        $kos = $invoice?->kos;
+        if (!$kos || (int) $kos->owner_id !== (int) $request->user()->id) {
+            abort(403, 'Akses ditolak. Bukti pembayaran ini bukan untuk properti milik Anda.');
+        }
+
+        return $this->servePrivatePaymentProof($payment->payment_proof);
+    }
+
+    /**
+     * Owner mengonfirmasi pelunasan transfer manual.
+     */
+    public function confirmManualPayment(Request $request, Payment $payment): RedirectResponse
+    {
+        $invoice = $payment->invoice;
+        $kos = $invoice?->kos;
+        if (!$kos || (int) $kos->owner_id !== (int) $request->user()->id) {
+            abort(403, 'Akses ditolak.');
+        }
+
+        if ($payment->status !== 'pending') {
+            return redirect()->back()->with('error', 'Pembayaran ini sudah pernah diproses sebelumnya.');
+        }
+
+        DB::beginTransaction();
+        try {
+            $payment->update([
+                'status' => 'success',
+                'paid_at' => now(),
+            ]);
+
+            $invoice->update([
+                'status' => 'paid',
+                'paid_at' => now(),
+            ]);
+
+            $booking = $invoice->booking;
+            if ($booking) {
+                $booking->update([
+                    'status' => 'active',
+                ]);
+
+                if ($booking->room) {
+                    $booking->room->update(['status' => 'occupied']);
+                }
+
+                $booking->customer->notify(new BookingStatusChangedNotification($booking, 'paid'));
+            }
+
+            DB::commit();
+
+            return redirect()->back()->with('success', 'Pembayaran berhasil dikonfirmasi lunas. Booking penyewa kini berstatus aktif.');
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            return redirect()->back()->with('error', 'Gagal memproses konfirmasi pembayaran: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Owner menolak bukti transfer manual.
+     */
+    public function rejectManualPayment(Request $request, Payment $payment): RedirectResponse
+    {
+        $invoice = $payment->invoice;
+        $kos = $invoice?->kos;
+        if (!$kos || (int) $kos->owner_id !== (int) $request->user()->id) {
+            abort(403, 'Akses ditolak.');
+        }
+
+        $validated = $request->validate([
+            'rejection_reason' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $payment->update([
+            'status' => 'failed',
+        ]);
+
+        return redirect()->back()->with('success', 'Bukti transfer berhasil ditolak.');
+    }
+
+    /**
+     * Daftar permohonan survei untuk kos milik owner.
+     */
+    public function surveys(Request $request): View
+    {
+        $kosIds = $request->user()->kos()->pluck('id');
+        $surveys = Survey::with(['kos', 'customer'])
+            ->whereIn('kos_id', $kosIds)
+            ->latest('id')
+            ->paginate(15);
+
+        return view('owner.survei.index', compact('surveys'));
+    }
+
+    /**
+     * Owner menyetujui jadwal survei.
+     */
+    public function approveSurvey(Request $request, Survey $survey): RedirectResponse
+    {
+        $kosIds = $request->user()->kos()->pluck('id');
+        if (!$kosIds->contains($survey->kos_id)) {
+            abort(403, 'Akses ditolak.');
+        }
+
+        $survey->update(['status' => 'approved']);
+
+        return redirect()->back()->with('success', 'Jadwal survei berhasil disetujui.');
+    }
+
+    /**
+     * Owner menolak jadwal survei.
+     */
+    public function rejectSurvey(Request $request, Survey $survey): RedirectResponse
+    {
+        $kosIds = $request->user()->kos()->pluck('id');
+        if (!$kosIds->contains($survey->kos_id)) {
+            abort(403, 'Akses ditolak.');
+        }
+
+        $validated = $request->validate([
+            'rejection_reason' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $survey->update([
+            'status' => 'rejected',
+            'rejection_reason' => $validated['rejection_reason'] ?? null,
+        ]);
+
+        return redirect()->back()->with('success', 'Jadwal survei telah ditolak.');
+    }
+
+    /**
+     * Daftar komplain atau laporan kerusakan fasilitas untuk kos milik owner.
+     */
+    public function complaints(Request $request): View
+    {
+        $kosIds = $request->user()->kos()->pluck('id');
+        $complaints = Complaint::with(['kos', 'customer', 'booking', 'room'])
+            ->whereIn('kos_id', $kosIds)
+            ->latest('id')
+            ->paginate(15);
+
+        return view('owner.komplain.index', compact('complaints'));
+    }
+
+    /**
+     * Update status komplain oleh owner.
+     */
+    public function updateComplaintStatus(Request $request, Complaint $complaint): RedirectResponse
+    {
+        $kosIds = $request->user()->kos()->pluck('id');
+        if (!$kosIds->contains($complaint->kos_id)) {
+            abort(403, 'Akses ditolak.');
+        }
+
+        $validated = $request->validate([
+            'status' => ['required', 'in:submitted,in_progress,resolved,closed'],
+            'owner_notes' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $complaint->update($validated);
+
+        return redirect()->back()->with('success', 'Status laporan komplain berhasil diperbarui.');
+    }
+
+    /**
+     * Daftar pengajuan perpanjangan sewa untuk kos milik owner.
+     */
+    public function extensions(Request $request): View
+    {
+        $kosIds = $request->user()->kos()->pluck('id');
+        $extensions = LeaseExtension::with(['booking.kos', 'customer'])
+            ->whereHas('booking', fn($q) => $q->whereIn('kos_id', $kosIds))
+            ->latest('id')
+            ->paginate(15);
+
+        return view('owner.perpanjangan.index', compact('extensions'));
+    }
+
+    /**
+     * Owner menyetujui pengajuan perpanjangan sewa.
+     */
+    public function approveExtension(Request $request, LeaseExtension $extension): RedirectResponse
+    {
+        $booking = $extension->booking;
+        $kosIds = $request->user()->kos()->pluck('id');
+        if (!$booking || !$kosIds->contains($booking->kos_id)) {
+            abort(403, 'Akses ditolak.');
+        }
+
+        if ($extension->status !== 'pending') {
+            return redirect()->back()->with('error', 'Pengajuan ini sudah pernah diproses.');
+        }
+
+        DB::beginTransaction();
+        try {
+            $extension->update(['status' => 'approved']);
+
+            // Perpanjang tanggal sewa pada booking
+            $newEndDate = Carbon::parse($booking->end_date)->addMonths($extension->duration_months);
+            $booking->end_date = $newEndDate;
+            $booking->duration_months += $extension->duration_months;
+            $booking->total_amount += $extension->total_amount;
+            $booking->subtotal += $extension->total_amount;
+            $booking->save();
+
+            DB::commit();
+
+            return redirect()->back()->with('success', 'Pengajuan perpanjangan sewa disetujui. Masa sewa booking telah diperbarui.');
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            return redirect()->back()->with('error', 'Gagal memproses persetujuan: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Owner menolak pengajuan perpanjangan sewa.
+     */
+    public function rejectExtension(Request $request, LeaseExtension $extension): RedirectResponse
+    {
+        $booking = $extension->booking;
+        $kosIds = $request->user()->kos()->pluck('id');
+        if (!$booking || !$kosIds->contains($booking->kos_id)) {
+            abort(403, 'Akses ditolak.');
+        }
+
+        if ($extension->status !== 'pending') {
+            return redirect()->back()->with('error', 'Pengajuan ini sudah pernah diproses.');
+        }
+
+        $extension->update(['status' => 'rejected']);
+
+        return redirect()->back()->with('success', 'Pengajuan perpanjangan sewa telah ditolak.');
+    }
+
+    /**
+     * Tandai satu notifikasi owner sebagai telah dibaca.
+     */
+    public function markNotificationAsRead(Request $request, string $id): RedirectResponse
+    {
+        $notification = $request->user()->notifications()->where('id', $id)->first();
+        if ($notification) {
+            $notification->markAsRead();
+        }
+
+        return redirect()->back()->with('success', 'Notifikasi ditandai sudah dibaca.');
+    }
+
+    /**
+     * Tandai seluruh notifikasi owner sebagai telah dibaca.
+     */
+    public function markAllNotificationsAsRead(Request $request): RedirectResponse
+    {
+        $request->user()->unreadNotifications->markAsRead();
+
+        return redirect()->back()->with('success', 'Semua notifikasi berhasil ditandai sudah dibaca.');
+    }
+
+    /**
+     * Helper privat untuk melayani berkas bukti transfer.
+     */
+    protected function servePrivatePaymentProof(?string $path)
+    {
+        if (empty($path)) {
+            abort(404, 'Bukti pembayaran tidak ditemukan.');
+        }
+
+        if (Storage::disk('local')->exists($path)) {
+            return Storage::disk('local')->response($path);
+        }
+
+        $stripped = str_starts_with($path, 'storage/') ? substr($path, 8) : $path;
+        if (Storage::disk('local')->exists($stripped)) {
+            return Storage::disk('local')->response($stripped);
+        }
+
+        if (Storage::disk('public')->exists($stripped)) {
+            return Storage::disk('public')->response($stripped);
+        }
+
+        if (file_exists(public_path($path))) {
+            return response()->file(public_path($path));
+        }
+
+        abort(404, 'File bukti pembayaran tidak ditemukan di penyimpanan server.');
     }
 }

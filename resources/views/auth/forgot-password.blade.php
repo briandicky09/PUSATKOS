@@ -31,13 +31,17 @@
                                 <p class="text-muted ts-text-small mb-0">Masukkan email kamu, kami akan kirimkan tautan untuk atur ulang kata sandi.</p>
                             </div>
 
-                            {{-- TODO: arahkan action ke route POST forgot-password setelah autentikasi diimplementasikan --}}
-                            <form id="form-forgot-password" class="ts-form" method="POST" action="#">
+                            <form id="form-forgot-password" class="ts-form" method="POST" action="{{ route('password.email') }}">
                                 @csrf
 
                                 <!--Email-->
                                 <div class="form-group mb-4">
-                                    <input type="email" class="form-control" id="forgot-email" name="email" placeholder="Email (nama@email.com)" required>
+                                    <input type="email" class="form-control @error('email') is-invalid @enderror" id="forgot-email" name="email" value="{{ old('email') }}" placeholder="Email (nama@email.com)" required autofocus>
+                                    @error('email')
+                                        <span class="invalid-feedback d-block" role="alert">
+                                            <strong>{{ $message }}</strong>
+                                        </span>
+                                    @enderror
                                 </div>
 
                                 <!-- TOMBOL KIRIM (Warna Biru Muda) -->

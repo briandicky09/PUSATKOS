@@ -22,6 +22,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 
 class MemberController extends Controller
@@ -69,7 +70,7 @@ class MemberController extends Controller
      */
     public function show(string $bookingCode): View
     {
-        $booking = Booking::with(['kos.owner', 'room', 'customer', 'invoice.payments'])
+        $booking = Booking::with(['kos.owner', 'room', 'customer', 'invoice.payments', 'review', 'complaints', 'leaseExtensions'])
             ->where('booking_code', $bookingCode)
             ->firstOrFail();
 
@@ -114,7 +115,7 @@ class MemberController extends Controller
     }
 
     /**
-     * Konfirmasi pembayaran dan proses pelunasan / unggah bukti.
+     * Konfirmasi pembayaran dan proses pelunasan / unggah bukti secara privat.
      */
     public function confirmPayment(Request $request, PaymentGatewayService $gatewayService)
     {
@@ -122,7 +123,7 @@ class MemberController extends Controller
             'payment_method' => ['required', 'string', 'max:50'],
             'invoice_id' => ['nullable', 'integer', 'exists:invoices,id'],
             'invoice_number' => ['nullable', 'string'],
-            'payment_proof' => ['nullable', 'file', 'image', 'max:4096'],
+            'payment_proof' => ['required', 'file', 'image', 'mimes:jpeg,jpg,png,webp', 'max:4096'],
         ]);
 
         $invoice = null;
@@ -132,22 +133,70 @@ class MemberController extends Controller
             $invoice = Invoice::where('invoice_number', $validated['invoice_number'])->where('customer_id', Auth::id())->first();
         }
 
-        if ($invoice && $request->hasFile('payment_proof')) {
-            $path = $request->file('payment_proof')->store('payments', 'public');
-            Payment::create([
-                'invoice_id' => $invoice->id,
-                'payment_code' => 'PAY-' . now()->format('Ymd') . '-' . strtoupper(\Illuminate\Support\Str::random(6)),
-                'payment_method' => $validated['payment_method'],
-                'amount' => $invoice->total_amount,
-                'payment_proof' => 'storage/' . $path,
-                'status' => 'pending',
-            ]);
-
-            return redirect()->route('member.invoice.show', $invoice->invoice_number)
-                ->with('success', 'Bukti transfer berhasil diunggah! Pembayaran Anda sedang diverifikasi oleh pemilik/admin.');
+        if (!$invoice) {
+            return redirect()->route('member.invoice.index')->with('error', 'Invoice tidak ditemukan atau bukan milik Anda.');
         }
 
-        return redirect()->route('member.invoice.index')->with('success', 'Booking berhasil dibuat. Silakan ikuti instruksi pembayaran pada invoice Anda.');
+        // Simpan file bukti transfer ke storage privat (bukan public) demi kerahasiaan data finansial
+        $path = $request->file('payment_proof')->store('payments', 'local');
+
+        $method = in_array($validated['payment_method'], ['transfer_bank', 'e_wallet', 'virtual_account'])
+            ? $validated['payment_method']
+            : 'transfer_bank';
+
+        Payment::create([
+            'invoice_id' => $invoice->id,
+            'payment_code' => 'PAY-' . now()->format('Ymd') . '-' . strtoupper(\Illuminate\Support\Str::random(6)),
+            'payment_method' => $method,
+            'amount' => $invoice->total_amount,
+            'payment_proof' => $path,
+            'status' => 'pending',
+        ]);
+
+        return redirect()->route('member.invoice.show', $invoice->invoice_number)
+            ->with('success', 'Bukti transfer berhasil diunggah! Pembayaran Anda sedang diverifikasi oleh pemilik kos.');
+    }
+
+    /**
+     * Tampilkan berkas bukti transfer privat untuk customer pemilik transaksi.
+     */
+    public function paymentProof(Payment $payment)
+    {
+        $invoice = $payment->invoice;
+        if (!$invoice || (int) $invoice->customer_id !== (int) Auth::id()) {
+            abort(403, 'Akses ditolak. Bukti pembayaran ini bukan milik Anda.');
+        }
+
+        return $this->servePrivatePaymentProof($payment->payment_proof);
+    }
+
+    /**
+     * Helper untuk melayani berkas bukti pembayaran secara aman dan backward-compatible.
+     */
+    protected function servePrivatePaymentProof(?string $path)
+    {
+        if (empty($path)) {
+            abort(404, 'Bukti pembayaran tidak ditemukan.');
+        }
+
+        if (Storage::disk('local')->exists($path)) {
+            return Storage::disk('local')->response($path);
+        }
+
+        $stripped = str_starts_with($path, 'storage/') ? substr($path, 8) : $path;
+        if (Storage::disk('local')->exists($stripped)) {
+            return Storage::disk('local')->response($stripped);
+        }
+
+        if (Storage::disk('public')->exists($stripped)) {
+            return Storage::disk('public')->response($stripped);
+        }
+
+        if (file_exists(public_path($path))) {
+            return response()->file(public_path($path));
+        }
+
+        abort(404, 'File bukti pembayaran tidak ditemukan di penyimpanan server.');
     }
 
     private function findKos(string $slug): Kos
@@ -214,6 +263,7 @@ class MemberController extends Controller
         foreach ($dbNotifications as $n) {
             $data = $n->data;
             $notifications[] = [
+                'id' => (string) $n->id,
                 'title' => $data['title'] ?? 'Notifikasi',
                 'message' => $data['message'] ?? '',
                 'time' => $n->created_at->diffForHumans(),
@@ -297,11 +347,24 @@ class MemberController extends Controller
             ->whereIn('status', ['confirmed', 'active'])
             ->first();
 
+        // Otorisasi server-side: hanya customer yang memiliki booking terkonfirmasi/aktif yang berhak komplain
+        if (!$activeBooking) {
+            return redirect()->back()->with('error', 'Akses ditolak. Anda hanya dapat mengajukan komplain untuk kos tempat Anda memiliki masa sewa aktif.');
+        }
+
+        // Validasi kamar harus milik kos yang bersangkutan
+        if (!empty($validated['room_id'])) {
+            $roomBelongsToKos = $kos->rooms()->where('id', $validated['room_id'])->exists();
+            if (!$roomBelongsToKos) {
+                return redirect()->back()->withErrors(['room_id' => 'Kamar yang dipilih tidak terdaftar pada kos ini.'])->withInput();
+            }
+        }
+
         Complaint::create([
             'kos_id' => $kos->id,
             'customer_id' => Auth::id(),
-            'booking_id' => $activeBooking?->id,
-            'room_id' => $validated['room_id'] ?? $activeBooking?->room_id,
+            'booking_id' => $activeBooking->id,
+            'room_id' => $validated['room_id'] ?? $activeBooking->room_id,
             'title' => $validated['title'],
             'description' => $validated['description'],
             'status' => 'submitted',
@@ -321,6 +384,14 @@ class MemberController extends Controller
 
         if (!in_array($booking->status, ['active', 'confirmed'])) {
             return redirect()->back()->with('error', 'Hanya booking yang aktif yang dapat diperpanjang.');
+        }
+
+        // Anti-Spam: Cek apakah sudah ada pengajuan perpanjangan yang masih pending
+        $hasPending = LeaseExtension::where('booking_id', $booking->id)
+            ->where('status', 'pending')
+            ->exists();
+        if ($hasPending) {
+            return redirect()->back()->with('error', 'Anda masih memiliki pengajuan perpanjangan sewa yang sedang diproses oleh pemilik kos.');
         }
 
         $validated = $request->validate([
@@ -343,5 +414,28 @@ class MemberController extends Controller
         ]);
 
         return redirect()->back()->with('success', 'Pengajuan perpanjangan sewa telah dikirim ke pemilik kos.');
+    }
+
+    /**
+     * Tandai satu notifikasi sebagai telah dibaca.
+     */
+    public function markNotificationAsRead(Request $request, string $id): RedirectResponse
+    {
+        $notification = $request->user()->notifications()->where('id', $id)->first();
+        if ($notification) {
+            $notification->markAsRead();
+        }
+
+        return redirect()->back()->with('success', 'Notifikasi ditandai sudah dibaca.');
+    }
+
+    /**
+     * Tandai seluruh notifikasi customer sebagai telah dibaca.
+     */
+    public function markAllNotificationsAsRead(Request $request): RedirectResponse
+    {
+        $request->user()->unreadNotifications->markAsRead();
+
+        return redirect()->back()->with('success', 'Semua notifikasi berhasil ditandai sudah dibaca.');
     }
 }

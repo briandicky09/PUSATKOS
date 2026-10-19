@@ -58,7 +58,7 @@
                                             @endif
                                         </td>
                                         <td class="pr-4 text-center">
-                                            <a href="{{ route('kos.show', $k->slug) }}" target="_blank" class="btn btn-sm btn-outline-primary mr-1">
+                                            <a href="{{ route('admin.kos.preview', $k->id) }}" target="_blank" class="btn btn-sm btn-outline-primary mr-1">
                                                 Lihat
                                             </a>
                                             <form action="{{ route('admin.kos.verify', $k->id) }}" method="POST" class="d-inline">

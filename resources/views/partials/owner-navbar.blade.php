@@ -39,6 +39,18 @@
                     <li class="nav-item {{ request()->routeIs('owner.bookings.*') ? 'active' : '' }}">
                         <a class="nav-link {{ request()->routeIs('owner.bookings.*') ? 'active' : '' }}" href="{{ route('owner.bookings.index') }}">Pesanan Masuk</a>
                     </li>
+                    <li class="nav-item {{ request()->routeIs('owner.surveys.*') ? 'active' : '' }}">
+                        <a class="nav-link {{ request()->routeIs('owner.surveys.*') ? 'active' : '' }}" href="{{ route('owner.surveys.index') }}">Survei</a>
+                    </li>
+                    <li class="nav-item dropdown {{ request()->routeIs('owner.complaints.*', 'owner.extensions.*') ? 'active' : '' }}">
+                        <a class="nav-link dropdown-toggle {{ request()->routeIs('owner.complaints.*', 'owner.extensions.*') ? 'active' : '' }}" href="#" id="ownerLayananDropdown" role="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                            Penghuni
+                        </a>
+                        <div class="dropdown-menu shadow-sm border-0" aria-labelledby="ownerLayananDropdown">
+                            <a class="dropdown-item {{ request()->routeIs('owner.complaints.*') ? 'active' : '' }}" href="{{ route('owner.complaints.index') }}"><i class="fa fa-bullhorn fa-fw mr-2"></i>Komplain Fasilitas</a>
+                            <a class="dropdown-item {{ request()->routeIs('owner.extensions.*') ? 'active' : '' }}" href="{{ route('owner.extensions.index') }}"><i class="fa fa-calendar-plus-o fa-fw mr-2"></i>Perpanjangan Sewa</a>
+                        </div>
+                    </li>
                     <li class="nav-item dropdown {{ request()->routeIs('owner.kos.*') ? 'active' : '' }}">
                         <a class="nav-link dropdown-toggle {{ request()->routeIs('owner.kos.*') ? 'active' : '' }}" href="#" id="ownerKosDropdown" role="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
                             Manajemen Kos
@@ -55,25 +67,49 @@
                 </ul>
 
                 <ul class="navbar-nav ml-auto d-flex flex-row align-items-center">
+                    @php
+                        $ownerUnreadCount = Auth::check() ? Auth::user()->unreadNotifications()->count() : 0;
+                        $ownerRecentNotifs = Auth::check() ? Auth::user()->notifications()->latest()->take(5)->get() : collect();
+                    @endphp
                     <!-- Notification Dropdown -->
                     <li class="nav-item dropdown mr-3">
-                        <a class="nav-link" href="#" id="notificationOwnerDropdown" role="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                        <a class="nav-link position-relative" href="#" id="notificationOwnerDropdown" role="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
                             <i class="fa fa-bell fa-lg text-dark"></i>
-                            <span class="badge badge-danger badge-pill position-absolute" style="top: 5px; right: 0; font-size: 0.6rem;">0</span>
+                            @if($ownerUnreadCount > 0)
+                                <span class="badge badge-danger badge-pill position-absolute" style="top: 2px; right: -4px; font-size: 0.65rem; padding: 2px 5px;">{{ $ownerUnreadCount > 99 ? '99+' : $ownerUnreadCount }}</span>
+                            @endif
                         </a>
                         <div class="dropdown-menu dropdown-menu-right shadow-sm border-0" aria-labelledby="notificationOwnerDropdown" style="width: 320px; padding: 0; border-radius: 8px;">
                             <div class="d-flex justify-content-between align-items-center p-3 border-bottom">
-                                <h6 class="mb-0 font-weight-bold">Notifikasi</h6>
-                                <a href="#" class="text-dark" onclick="event.stopPropagation(); $(this).closest('.dropdown-menu').removeClass('show');"><i class="fa fa-times"></i></a>
+                                <h6 class="mb-0 font-weight-bold">Notifikasi @if($ownerUnreadCount > 0)<span class="badge badge-danger ml-1">{{ $ownerUnreadCount }} baru</span>@endif</h6>
+                                <a href="{{ route('owner.notifikasi') }}" class="small text-primary font-weight-bold">Lihat Semua</a>
                             </div>
-                            <div class="p-2 border-bottom bg-light">
-                                <span class="badge badge-pill border px-3 py-2 bg-white text-dark"><i class="fa fa-info-circle mr-1"></i> Utama</span>
+                            <div class="notification-dropdown-list" style="max-height: 280px; overflow-y: auto;">
+                                @forelse($ownerRecentNotifs as $rn)
+                                    <div class="p-3 border-bottom {{ $rn->read_at ? 'bg-white' : 'bg-light' }}">
+                                        <div class="d-flex justify-content-between align-items-center mb-1">
+                                            <strong class="small text-dark">{{ $rn->data['title'] ?? 'Pemberitahuan' }}</strong>
+                                            <span class="small text-muted" style="font-size: 0.7rem;">{{ $rn->created_at->diffForHumans() }}</span>
+                                        </div>
+                                        <p class="small text-muted mb-0">{{ Str::limit($rn->data['message'] ?? '', 70) }}</p>
+                                    </div>
+                                @empty
+                                    <div class="text-center py-4">
+                                        <i class="fa fa-envelope-open-text fa-3x mb-2 text-muted" style="opacity: 0.5;"></i>
+                                        <p class="text-muted small mb-0">Belum ada notifikasi.</p>
+                                    </div>
+                                @endforelse
                             </div>
-                            <div class="text-center py-5">
-                                <i class="fa fa-envelope-open-text fa-4x mb-3" style="color: #dee2e6 !important;"></i>
-                                <h6 class="font-weight-bold text-dark mt-2">Belum ada notifikasi...</h6>
-                                <p class="text-muted small mb-0 px-4">Belum ada notifikasi. Ketika ada notifikasi baru, akan muncul di halaman ini.</p>
+                            @if($ownerUnreadCount > 0)
+                            <div class="p-2 border-top bg-light text-center">
+                                <form action="{{ route('owner.notifikasi.markAllRead') }}" method="POST">
+                                    @csrf
+                                    <button type="submit" class="btn btn-sm btn-link text-primary font-weight-bold p-0">
+                                        <i class="fa fa-check-circle mr-1"></i>Tandai semua dibaca
+                                    </button>
+                                </form>
                             </div>
+                            @endif
                         </div>
                     </li>
                     

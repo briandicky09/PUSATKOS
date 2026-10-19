@@ -35,6 +35,27 @@ class AdminController extends Controller
     }
 
     /**
+     * Pratinjau detail kos untuk keperluan moderasi admin.
+     * Dapat melihat kos dengan status pending/inactive tanpa mempublikasikannya ke umum.
+     */
+    public function previewKos(Kos $kos): View
+    {
+        $kos->load(['owner', 'facilities', 'photos', 'rooms', 'reviews.user']);
+
+        $similarKos = Kos::where('status', 'active')
+            ->where('id', '!=', $kos->id)
+            ->latest()
+            ->take(3)
+            ->get();
+
+        return view('kos.show', [
+            'kos' => $kos,
+            'similarKos' => $similarKos,
+            'isAdminPreview' => true,
+        ]);
+    }
+
+    /**
      * Setujui listing kos (verifikasi lolos).
      */
     public function verifyKos(Kos $kos): RedirectResponse

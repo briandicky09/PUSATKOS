@@ -111,6 +111,23 @@ class Kos extends Model
     }
 
     /**
+     * Seluruh entri favorit untuk kos ini.
+     */
+    public function favorites(): HasMany
+    {
+        return $this->hasMany(Favorite::class, 'kos_id');
+    }
+
+    /**
+     * Pengguna yang memfavoritkan kos ini.
+     */
+    public function favoritedBy(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'favorites', 'kos_id', 'user_id')
+            ->withTimestamps();
+    }
+
+    /**
      * Seluruh invoice tagihan yang terkait dengan kos ini.
      */
     public function invoices(): HasMany

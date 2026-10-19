@@ -89,7 +89,7 @@
                 <div class="row justify-content-center">
                     <div class="col-lg-8">
                         <div class="pk-notification-card">
-                            <div class="pk-notification-header">
+                            <div class="pk-notification-header d-flex justify-content-between align-items-center">
                                 <ul class="nav nav-pills nav-pills-custom" id="pills-tab" role="tablist">
                                     <li class="nav-item" role="presentation">
                                         <a class="nav-link active d-flex align-items-center" id="pills-utama-tab" data-toggle="pill" href="#pills-utama" role="tab" aria-controls="pills-utama" aria-selected="true">
@@ -97,6 +97,14 @@
                                         </a>
                                     </li>
                                 </ul>
+                                @if(collect($notifications)->where('is_read', false)->isNotEmpty())
+                                    <form action="{{ route('member.notifikasi.markAllRead') }}" method="POST">
+                                        @csrf
+                                        <button type="submit" class="btn btn-sm btn-outline-primary">
+                                            <i class="fa fa-check-circle mr-1"></i> Tandai Semua Dibaca
+                                        </button>
+                                    </form>
+                                @endif
                             </div>
                             <div class="card-body p-0">
                                 <div class="tab-content" id="pills-tabContent">
@@ -104,7 +112,7 @@
                                         @if(count($notifications) > 0)
                                             <div class="list-group list-group-flush">
                                                 @foreach($notifications as $notif)
-                                                    <a href="#" class="list-group-item list-group-item-action notification-item border-0 border-bottom py-4 {{ !$notif['is_read'] ? 'bg-light' : '' }}">
+                                                    <div class="list-group-item list-group-item-action notification-item border-0 border-bottom py-3 {{ !$notif['is_read'] ? 'bg-light' : '' }}">
                                                         <div class="d-flex align-items-start px-3">
                                                             <div class="notification-icon-wrapper mr-3 flex-shrink-0">
                                                                 <i class="fa {{ $notif['icon'] }} fa-lg"></i>
@@ -116,13 +124,16 @@
                                                                 </div>
                                                                 <p class="mb-0 {{ !$notif['is_read'] ? 'text-dark' : 'text-muted' }}">{{ $notif['message'] }}</p>
                                                             </div>
-                                                            @if(!$notif['is_read'])
-                                                                <div class="ml-3 mt-2">
-                                                                    <span class="badge badge-primary badge-pill p-1"> </span>
-                                                                </div>
+                                                            @if(!$notif['is_read'] && !empty($notif['id']))
+                                                                <form action="{{ route('member.notifikasi.markRead', $notif['id']) }}" method="POST" class="ml-2 flex-shrink-0">
+                                                                    @csrf
+                                                                    <button type="submit" class="btn btn-sm btn-light border py-1 px-2 text-muted" title="Tandai sudah dibaca">
+                                                                        <i class="fa fa-check"></i>
+                                                                    </button>
+                                                                </form>
                                                             @endif
                                                         </div>
-                                                    </a>
+                                                    </div>
                                                 @endforeach
                                             </div>
                                         @else

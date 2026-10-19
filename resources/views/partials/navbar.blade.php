@@ -88,25 +88,49 @@
                     @endguest
                 @else
                 <ul class="navbar-nav ml-auto d-flex flex-row align-items-center">
+                    @php
+                        $memberUnreadCount = Auth::check() ? Auth::user()->unreadNotifications()->count() : 0;
+                        $memberRecentNotifs = Auth::check() ? Auth::user()->notifications()->latest()->take(5)->get() : collect();
+                    @endphp
                     <!-- Notification Dropdown -->
                     <li class="nav-item dropdown mr-3">
-                        <a class="nav-link" href="#" id="notificationDropdown" role="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                        <a class="nav-link position-relative" href="#" id="notificationDropdown" role="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
                             <i class="fa fa-bell fa-lg text-dark"></i>
-                            <span class="badge badge-danger badge-pill position-absolute" style="top: 5px; right: 0; font-size: 0.6rem;">0</span>
+                            @if($memberUnreadCount > 0)
+                                <span class="badge badge-danger badge-pill position-absolute" style="top: 2px; right: -4px; font-size: 0.65rem; padding: 2px 5px;">{{ $memberUnreadCount > 99 ? '99+' : $memberUnreadCount }}</span>
+                            @endif
                         </a>
                         <div class="dropdown-menu dropdown-menu-right shadow-sm border-0" aria-labelledby="notificationDropdown" style="width: 320px; padding: 0; border-radius: 8px;">
                             <div class="d-flex justify-content-between align-items-center p-3 border-bottom">
-                                <h6 class="mb-0 font-weight-bold">Notifikasi</h6>
-                                <a href="#" class="text-dark" onclick="event.stopPropagation(); $(this).closest('.dropdown-menu').removeClass('show');"><i class="fa fa-times"></i></a>
+                                <h6 class="mb-0 font-weight-bold">Notifikasi @if($memberUnreadCount > 0)<span class="badge badge-danger ml-1">{{ $memberUnreadCount }} baru</span>@endif</h6>
+                                <a href="{{ route('member.notifikasi') }}" class="small text-primary font-weight-bold">Lihat Semua</a>
                             </div>
-                            <div class="p-2 border-bottom bg-light">
-                                <span class="badge badge-pill border px-3 py-2 bg-white text-dark"><i class="fa fa-info-circle mr-1"></i> Utama</span>
+                            <div class="notification-dropdown-list" style="max-height: 280px; overflow-y: auto;">
+                                @forelse($memberRecentNotifs as $mn)
+                                    <div class="p-3 border-bottom {{ $mn->read_at ? 'bg-white' : 'bg-light' }}">
+                                        <div class="d-flex justify-content-between align-items-center mb-1">
+                                            <strong class="small text-dark">{{ $mn->data['title'] ?? 'Pemberitahuan' }}</strong>
+                                            <span class="small text-muted" style="font-size: 0.7rem;">{{ $mn->created_at->diffForHumans() }}</span>
+                                        </div>
+                                        <p class="small text-muted mb-0">{{ Str::limit($mn->data['message'] ?? '', 70) }}</p>
+                                    </div>
+                                @empty
+                                    <div class="text-center py-4">
+                                        <i class="fa fa-envelope-open-text fa-3x mb-2 text-muted" style="opacity: 0.5;"></i>
+                                        <p class="text-muted small mb-0">Belum ada notifikasi.</p>
+                                    </div>
+                                @endforelse
                             </div>
-                            <div class="text-center py-5">
-                                <i class="fa fa-envelope-open-text fa-4x mb-3" style="color: #dee2e6 !important;"></i>
-                                <h6 class="font-weight-bold text-dark mt-2">Belum ada notifikasi...</h6>
-                                <p class="text-muted small mb-0 px-4">Belum ada notifikasi. Ketika ada notifikasi baru, akan muncul di halaman ini.</p>
+                            @if($memberUnreadCount > 0)
+                            <div class="p-2 border-top bg-light text-center">
+                                <form action="{{ route('member.notifikasi.markAllRead') }}" method="POST">
+                                    @csrf
+                                    <button type="submit" class="btn btn-sm btn-link text-primary font-weight-bold p-0">
+                                        <i class="fa fa-check-circle mr-1"></i>Tandai semua dibaca
+                                    </button>
+                                </form>
                             </div>
+                            @endif
                         </div>
                     </li>
                     
@@ -117,6 +141,9 @@
                         </a>
                         <div class="dropdown-menu dropdown-menu-right member-profile-menu shadow-sm border-0 mt-2" aria-labelledby="memberProfileDropdown" style="border-radius: 8px;">
                             <a class="dropdown-item py-2" href="{{ route('member.profile') }}">Profil saya</a>
+                            @if(auth()->check() && (auth()->user()->isCustomer() || auth()->user()->role === 'customer'))
+                            <a class="dropdown-item py-2" href="{{ route('member.favorites.index') }}">Favorit</a>
+                            @endif
                             <a class="dropdown-item py-2" href="{{ route('member.invoice.index') }}">Riwayat Transaksi</a>
                             <a class="dropdown-item py-2" href="{{ route('member.contact') }}">Pusat bantuan</a>
                             <div class="dropdown-divider"></div>

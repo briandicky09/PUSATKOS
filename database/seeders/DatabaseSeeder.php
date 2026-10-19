@@ -21,7 +21,18 @@ class DatabaseSeeder extends Seeder
         // 0. Master Facilities
         $this->call(FacilitySeeder::class);
 
-        // 1. Users: Owner & Customer
+        // 1. Users: Superadmin, Owner & Customer
+        $admin = User::firstOrCreate(
+            ['email' => 'admin@pusatkos.id'],
+            [
+                'name' => 'Super Administrator',
+                'phone' => '081122334455',
+                'password' => Hash::make('password123'),
+                'role' => 'superadmin',
+                'email_verified_at' => now(),
+            ]
+        );
+
         $owner = User::firstOrCreate(
             ['email' => 'owner@pusatkos.id'],
             [
@@ -82,12 +93,74 @@ class DatabaseSeeder extends Seeder
         $anggrekFacilities = Facility::whereIn('name', ['WiFi', 'Kasur', 'Lemari', 'Meja', 'Kursi', 'Parkir Motor', 'Listrik'])->pluck('id');
         $kosAnggrek->facilities()->sync($anggrekFacilities);
 
-        // 3. Booking: Dewi Sartika memesan Kos Putri Melati
+        // 3. Room Inventory untuk Properti Kos
+        $room101 = \App\Models\Room::firstOrCreate(
+            ['kos_id' => $kosMelati->id, 'room_number' => '101'],
+            [
+                'room_name' => 'Kamar 101 (Lantai 1)',
+                'floor' => 1,
+                'type' => 'Putri',
+                'price' => 850000.00,
+                'status' => 'occupied',
+                'description' => 'Kamar lantai 1 dekat lobi dan dapur bersama.',
+            ]
+        );
+
+        \App\Models\Room::firstOrCreate(
+            ['kos_id' => $kosMelati->id, 'room_number' => '102'],
+            [
+                'room_name' => 'Kamar 102 (Lantai 1)',
+                'floor' => 1,
+                'type' => 'Putri',
+                'price' => 850000.00,
+                'status' => 'available',
+                'description' => 'Kamar lantai 1 dengan jendela menghadap taman.',
+            ]
+        );
+
+        \App\Models\Room::firstOrCreate(
+            ['kos_id' => $kosMelati->id, 'room_number' => '201'],
+            [
+                'room_name' => 'Kamar 201 (Lantai 2)',
+                'floor' => 2,
+                'type' => 'Putri',
+                'price' => 900000.00,
+                'status' => 'available',
+                'description' => 'Kamar lantai 2 dengan balkon pribadi.',
+            ]
+        );
+
+        \App\Models\Room::firstOrCreate(
+            ['kos_id' => $kosAnggrek->id, 'room_number' => 'A1'],
+            [
+                'room_name' => 'Kamar A1 (Lantai 1)',
+                'floor' => 1,
+                'type' => 'Putra',
+                'price' => 750000.00,
+                'status' => 'available',
+                'description' => 'Kamar lantai dasar dekat tempat parkir motor.',
+            ]
+        );
+
+        \App\Models\Room::firstOrCreate(
+            ['kos_id' => $kosAnggrek->id, 'room_number' => 'B1'],
+            [
+                'room_name' => 'Kamar B1 (Lantai 2)',
+                'floor' => 2,
+                'type' => 'Putra',
+                'price' => 750000.00,
+                'status' => 'available',
+                'description' => 'Kamar lantai 2 tenang dan berangin sejuk.',
+            ]
+        );
+
+        // 4. Booking: Dewi Sartika memesan Kos Putri Melati Kamar 101
         $booking = Booking::firstOrCreate(
             ['booking_code' => 'BKG-202608-0001'],
             [
                 'customer_id' => $customer->id,
                 'kos_id' => $kosMelati->id,
+                'room_id' => $room101->id,
                 'tenant_name' => 'Dewi Sartika',
                 'tenant_phone' => '081234567890',
                 'tenant_email' => 'dewi@email.com',
@@ -99,11 +172,11 @@ class DatabaseSeeder extends Seeder
                 'admin_fee' => 25000.00,
                 'total_amount' => 875000.00,
                 'notes' => 'Mohon disiapkan kamar di lantai 1.',
-                'status' => 'confirmed',
+                'status' => 'active',
             ]
         );
 
-        // 4. Invoice: Berasal dari Booking BKG-202608-0001
+        // 5. Invoice: Berasal dari Booking BKG-202608-0001
         $invoice = Invoice::firstOrCreate(
             ['invoice_number' => 'INV-2026-08-0001'],
             [
@@ -120,7 +193,7 @@ class DatabaseSeeder extends Seeder
             ]
         );
 
-        // 5. Payment: Pelunasan atas Invoice INV-2026-08-0001
+        // 6. Payment: Pelunasan atas Invoice INV-2026-08-0001
         Payment::firstOrCreate(
             ['payment_code' => 'PAY-202608-0001'],
             [
@@ -129,9 +202,20 @@ class DatabaseSeeder extends Seeder
                 'payment_channel' => 'BCA',
                 'transaction_id' => 'TRX-BCA-202608020001',
                 'amount' => 875000.00,
-                'payment_proof' => 'assets/img/payment-sample.jpg',
+                'payment_proof' => 'sample_payment_proof.jpg',
                 'status' => 'success',
                 'paid_at' => '2026-08-02 14:30:00',
+            ]
+        );
+
+        // 7. Sample Review dari Penghuni Aktif
+        \App\Models\Review::firstOrCreate(
+            ['booking_id' => $booking->id],
+            [
+                'kos_id' => $kosMelati->id,
+                'user_id' => $customer->id,
+                'rating' => 5,
+                'comment' => 'Kos sangat bersih, fasilitas lengkap sesuai foto, dan lingkungan tenang sangat cocok untuk belajar.',
             ]
         );
     }

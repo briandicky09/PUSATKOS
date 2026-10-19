@@ -50,7 +50,7 @@ class KosController extends Controller
      */
     public function show(string $slug): View
     {
-        $kos = Kos::with(['owner', 'facilities', 'photos'])
+        $kos = Kos::with(['owner', 'facilities', 'photos', 'reviews.user'])
             ->where('slug', $slug)
             ->where('status', 'active')
             ->firstOrFail();

@@ -144,6 +144,51 @@
                                 </div>
                             @endif
 
+                            {{-- Bukti Pembayaran Manual --}}
+                            @if($booking->invoice && $booking->invoice->payments->isNotEmpty())
+                                @php
+                                    $payment = $booking->invoice->payments->first();
+                                @endphp
+                                <div class="card border mb-3">
+                                    <div class="card-header bg-light py-2 d-flex justify-content-between align-items-center">
+                                        <h6 class="mb-0 font-weight-bold" style="font-size: 13px;">
+                                            <i class="fa fa-receipt mr-1 text-primary"></i> Bukti Transfer Manual
+                                        </h6>
+                                        <span class="badge badge-{{ $payment->status === 'success' ? 'success' : ($payment->status === 'pending' ? 'warning' : 'danger') }}">
+                                            {{ ucfirst($payment->status) }}
+                                        </span>
+                                    </div>
+                                    <div class="card-body p-3">
+                                        <div class="small text-muted mb-1">Metode: <strong>{{ strtoupper(str_replace('_', ' ', $payment->payment_method)) }}</strong></div>
+                                        <div class="small text-muted mb-2">Nominal: <strong>Rp {{ number_format($payment->amount, 0, ',', '.') }}</strong></div>
+                                        
+                                        @if($payment->payment_proof)
+                                            <div class="mb-3 text-center bg-light p-2 rounded border">
+                                                <a href="{{ route('owner.payments.proof', $payment->id) }}" target="_blank" class="d-block mb-1">
+                                                    <img src="{{ route('owner.payments.proof', $payment->id) }}" alt="Bukti Transfer" class="img-fluid rounded" style="max-height: 180px; object-fit: contain;">
+                                                </a>
+                                                <a href="{{ route('owner.payments.proof', $payment->id) }}" target="_blank" class="btn btn-outline-primary btn-sm btn-block">
+                                                    <i class="fa fa-external-link-alt mr-1"></i> Buka Struk Asli
+                                                </a>
+                                            </div>
+                                        @endif
+
+                                        @if($payment->status === 'pending')
+                                            <form action="{{ route('owner.payments.confirm', $payment->id) }}" method="POST" class="mb-2">
+                                                @csrf
+                                                <button type="submit" class="btn btn-success btn-block btn-sm font-weight-bold" onclick="return confirm('Konfirmasi bahwa dana transfer telah masuk ke rekening Anda? Status sewa akan otomatis diaktifkan.')">
+                                                    <i class="fa fa-check-circle mr-1"></i> Konfirmasi Pelunasan Manual
+                                                </button>
+                                            </form>
+
+                                            <button type="button" class="btn btn-outline-danger btn-block btn-sm" data-toggle="modal" data-target="#rejectPaymentModal">
+                                                <i class="fa fa-times-circle mr-1"></i> Tolak Bukti Transfer
+                                            </button>
+                                        @endif
+                                    </div>
+                                </div>
+                            @endif
+
                             @if($booking->canBeApproved())
                                 <form action="{{ route('owner.bookings.approve', $booking->id) }}" method="POST" class="mb-2">
                                     @csrf
@@ -186,6 +231,32 @@
             <div class="modal-footer">
                 <button type="button" class="btn btn-light" data-dismiss="modal">Batal</button>
                 <button type="submit" class="btn btn-danger">Kirim Penolakan</button>
+            </div>
+        </form>
+    </div>
+</div>
+<!-- Modal Tolak Pembayaran Manual -->
+@if(isset($payment) && $payment && $payment->status === 'pending')
+<div class="modal fade" id="rejectPaymentModal" tabindex="-1" role="dialog" aria-labelledby="rejectPaymentModalLabel" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <form action="{{ route('owner.payments.reject', $payment->id) }}" method="POST" class="modal-content">
+            @csrf
+            <div class="modal-header">
+                <h5 class="modal-title font-weight-bold" id="rejectPaymentModalLabel">Tolak Bukti Transfer</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted small">Berikan catatan penolakan bukti transfer jika dana belum masuk atau bukti buram.</p>
+                <div class="form-group mb-0">
+                    <label for="payment_rejection_reason" class="font-weight-bold small">Alasan Penolakan</label>
+                    <textarea class="form-control" id="payment_rejection_reason" name="rejection_reason" rows="3" placeholder="Contoh: Mutasi rekening belum masuk / nominal transfer tidak sesuai"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-dismiss="modal">Batal</button>
+                <button type="submit" class="btn btn-danger">Tolak Bukti</button>
             </div>
         </form>
     </div>

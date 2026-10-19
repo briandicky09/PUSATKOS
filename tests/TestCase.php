@@ -4,6 +4,7 @@ namespace Tests;
 
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 abstract class TestCase extends BaseTestCase
@@ -32,7 +33,15 @@ abstract class TestCase extends BaseTestCase
             }
 
             if (! Schema::hasTable('users')) {
-                Artisan::call('migrate:fresh', ['--seed' => true, '--force' => true]);
+                Artisan::call('migrate:fresh', ['--database' => $dbConnection, '--seed' => true, '--force' => true]);
+            } elseif (! Schema::hasTable('password_reset_tokens') || ! Schema::hasTable('favorites')) {
+                if (DB::connection($dbConnection)->transactionLevel() > 0) {
+                    DB::connection($dbConnection)->commit();
+                    Artisan::call('migrate', ['--database' => $dbConnection, '--force' => true]);
+                    DB::connection($dbConnection)->beginTransaction();
+                } else {
+                    Artisan::call('migrate', ['--database' => $dbConnection, '--force' => true]);
+                }
             }
 
             static::$isDatabaseReady = true;

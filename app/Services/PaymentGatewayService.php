@@ -22,7 +22,8 @@ class PaymentGatewayService
     public function isConfigured(): bool
     {
         $serverKey = config('payment.midtrans.server_key');
-        return !empty($serverKey) && $serverKey !== 'your-midtrans-server-key';
+
+        return ! empty($serverKey) && $serverKey !== 'your-midtrans-server-key';
     }
 
     /**
@@ -30,7 +31,7 @@ class PaymentGatewayService
      */
     public function createSnapTransaction(Invoice $invoice): array
     {
-        if (!$this->isConfigured()) {
+        if (! $this->isConfigured()) {
             return [
                 'status' => 'manual',
                 'message' => 'Payment gateway sandbox belum dikonfigurasi. Menggunakan metode transfer langsung.',
@@ -57,7 +58,7 @@ class PaymentGatewayService
             ],
             'item_details' => [
                 [
-                    'id' => 'KOS-' . $invoice->kos_id,
+                    'id' => 'KOS-'.$invoice->kos_id,
                     'price' => (int) round((float) $invoice->amount),
                     'quantity' => 1,
                     'name' => substr($invoice->kos->title ?? 'Sewa Kos', 0, 50),
@@ -78,6 +79,7 @@ class PaymentGatewayService
 
             if ($response->successful()) {
                 $data = $response->json();
+
                 return [
                     'status' => 'success',
                     'token' => $data['token'] ?? null,
@@ -86,6 +88,7 @@ class PaymentGatewayService
             }
 
             Log::error('Midtrans Snap Error', ['response' => $response->body()]);
+
             return [
                 'status' => 'error',
                 'message' => 'Gagal membuat pembayaran otomatis ke gateway.',
@@ -93,7 +96,8 @@ class PaymentGatewayService
                 'token' => null,
             ];
         } catch (\Throwable $e) {
-            Log::error('Midtrans Exception: ' . $e->getMessage());
+            Log::error('Midtrans Exception: '.$e->getMessage());
+
             return [
                 'status' => 'error',
                 'message' => $e->getMessage(),
@@ -114,7 +118,7 @@ class PaymentGatewayService
         $signatureKey = $payload['signature_key'] ?? '';
         $serverKey = config('payment.midtrans.server_key');
 
-        $computedSignature = hash('sha512', $orderId . $statusCode . $grossAmount . $serverKey);
+        $computedSignature = hash('sha512', $orderId.$statusCode.$grossAmount.$serverKey);
 
         return hash_equals($computedSignature, $signatureKey);
     }
@@ -125,19 +129,47 @@ class PaymentGatewayService
     public function handleNotification(array $payload): array
     {
         $orderId = $payload['order_id'] ?? null;
-        if (!$orderId) {
+        if (! $orderId) {
             return ['status' => 'error', 'message' => 'Order ID tidak ditemukan.'];
         }
 
         $invoice = Invoice::where('invoice_number', $orderId)->first();
-        if (!$invoice) {
+        if (! $invoice) {
             return ['status' => 'error', 'message' => 'Invoice tidak ditemukan.'];
         }
 
-        // Cek keaslian signature jika kredensial aktif
-        if ($this->isConfigured() && !$this->verifyMidtransSignature($payload)) {
+        // 1. Verifikasi konfigurasi gateway: jangan pernah lewati validasi signature jika kredensial tidak aktif
+        if (! $this->isConfigured()) {
+            Log::warning('Midtrans Webhook Ditolak: Gateway belum dikonfigurasi atau server key kosong.', [
+                'order_id' => $orderId,
+            ]);
+
+            return ['status' => 'error', 'message' => 'Payment gateway belum dikonfigurasi.'];
+        }
+
+        // 2. Validasi keaslian signature SHA-512 resmi Midtrans
+        if (! $this->verifyMidtransSignature($payload)) {
             Log::warning('Midtrans Webhook Invalid Signature', ['order_id' => $orderId]);
-            return ['status' => 'error', 'message' => 'Invalid signature.'];
+
+            return ['status' => 'error', 'message' => 'Invalid signature key.'];
+        }
+
+        // 3. Validasi pencocokan nominal transaksi terhadap total tagihan invoice
+        $payloadGrossAmount = (float) ($payload['gross_amount'] ?? 0);
+        $invoiceTotal = (float) $invoice->total_amount;
+        if (abs($payloadGrossAmount - $invoiceTotal) > 0.01) {
+            Log::warning('Midtrans Webhook Amount Mismatch', [
+                'order_id' => $orderId,
+                'payload_amount' => $payloadGrossAmount,
+                'invoice_amount' => $invoiceTotal,
+            ]);
+
+            return ['status' => 'error', 'message' => 'Nominal transaksi tidak sesuai dengan tagihan invoice.'];
+        }
+
+        // 4. Penanganan callback duplikat (Idempotency): jika invoice sudah lunas, jangan proses ulang
+        if ($invoice->status === 'paid') {
+            return ['status' => 'success', 'message' => 'Invoice telah terbayar sebelumnya (idempotent).'];
         }
 
         $transactionStatus = $payload['transaction_status'] ?? '';
@@ -145,21 +177,30 @@ class PaymentGatewayService
         $paymentType = $payload['payment_type'] ?? 'gateway';
         $transactionId = $payload['transaction_id'] ?? null;
 
+        // 5. Transisi status pembayaran yang aman
         if ($transactionStatus === 'capture' || $transactionStatus === 'settlement') {
             if ($fraudStatus === 'accept') {
                 $this->bookingService->processPaymentSuccess(
                     $invoice,
                     $paymentType,
-                    $payload['bank'] ?? $paymentType,
+                    $payload['bank'] ?? ($payload['issuer'] ?? $paymentType),
                     $transactionId
                 );
+
                 return ['status' => 'success', 'message' => 'Pembayaran berhasil dikonfirmasi.'];
             }
+
+            return ['status' => 'pending', 'message' => 'Transaksi dalam status tantangan fraud.'];
         } elseif (in_array($transactionStatus, ['cancel', 'expire'])) {
-            $this->bookingService->expireBooking($invoice->booking);
-            return ['status' => 'expired', 'message' => 'Transaksi dibatalkan atau kedaluwarsa.'];
+            if ($invoice->status === 'unpaid') {
+                $this->bookingService->expireBooking($invoice->booking);
+
+                return ['status' => 'expired', 'message' => 'Transaksi dibatalkan atau kedaluwarsa.'];
+            }
+
+            return ['status' => 'ignored', 'message' => 'Pembatalan diabaikan karena status invoice: '.$invoice->status];
         }
 
-        return ['status' => 'pending', 'message' => 'Status transaksi: ' . $transactionStatus];
+        return ['status' => 'pending', 'message' => 'Status transaksi: '.$transactionStatus];
     }
 }

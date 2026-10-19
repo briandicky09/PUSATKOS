@@ -91,6 +91,33 @@ class User extends Authenticatable
     }
 
     /**
+     * Seluruh entri favorit milik pengguna ini.
+     */
+    public function favorites(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(Favorite::class, 'user_id');
+    }
+
+    /**
+     * Seluruh properti kos yang difavoritkan pengguna ini.
+     */
+    public function favoriteKos(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(Kos::class, 'favorites', 'user_id', 'kos_id')
+            ->withTimestamps();
+    }
+
+    /**
+     * Cek apakah pengguna telah memfavoritkan kos tertentu.
+     */
+    public function hasFavorited(Kos|int $kos): bool
+    {
+        $kosId = $kos instanceof Kos ? $kos->id : $kos;
+
+        return $this->favorites()->where('kos_id', $kosId)->exists();
+    }
+
+    /**
      * Cek apakah user memiliki peran sebagai owner.
      */
     public function isOwner(): bool
