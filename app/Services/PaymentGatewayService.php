@@ -61,7 +61,7 @@ class PaymentGatewayService
                     'id' => 'KOS-'.$invoice->kos_id,
                     'price' => (int) round((float) $invoice->amount),
                     'quantity' => 1,
-                    'name' => substr($invoice->kos->title ?? 'Sewa Kos', 0, 50),
+                    'name' => mb_substr($invoice->kos->title ?? 'Sewa Kos', 0, 50),
                 ],
                 [
                     'id' => 'ADMIN-FEE',
@@ -112,11 +112,16 @@ class PaymentGatewayService
      */
     public function verifyMidtransSignature(array $payload): bool
     {
-        $orderId = $payload['order_id'] ?? '';
-        $statusCode = $payload['status_code'] ?? '';
-        $grossAmount = $payload['gross_amount'] ?? '';
-        $signatureKey = $payload['signature_key'] ?? '';
+        $signatureKey = $payload['signature_key'] ?? null;
         $serverKey = config('payment.midtrans.server_key');
+
+        if (! is_string($signatureKey) || $signatureKey === '' || ! is_string($serverKey) || $serverKey === '') {
+            return false;
+        }
+
+        $orderId = is_scalar($payload['order_id'] ?? null) ? (string) $payload['order_id'] : '';
+        $statusCode = is_scalar($payload['status_code'] ?? null) ? (string) $payload['status_code'] : '';
+        $grossAmount = is_scalar($payload['gross_amount'] ?? null) ? (string) $payload['gross_amount'] : '';
 
         $computedSignature = hash('sha512', $orderId.$statusCode.$grossAmount.$serverKey);
 
