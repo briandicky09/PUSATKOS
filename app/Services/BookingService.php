@@ -299,7 +299,14 @@ class BookingService
             }
 
             if ($booking->room) {
-                $booking->room->update(['status' => 'available']);
+                $hasOtherActiveBooking = Booking::where('room_id', $booking->room_id)
+                    ->where('id', '!=', $booking->id)
+                    ->whereIn('status', ['confirmed', 'active'])
+                    ->exists();
+
+                if (!$hasOtherActiveBooking) {
+                    $booking->room->update(['status' => 'available']);
+                }
             }
 
             return $booking;
