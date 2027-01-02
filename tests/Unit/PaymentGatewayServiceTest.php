@@ -4,10 +4,13 @@ namespace Tests\Unit;
 
 use App\Services\BookingService;
 use App\Services\PaymentGatewayService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class PaymentGatewayServiceTest extends TestCase
 {
+    use RefreshDatabase;
+
     private PaymentGatewayService $service;
 
     protected function setUp(): void
@@ -67,5 +70,25 @@ class PaymentGatewayServiceTest extends TestCase
             'order_id' => 'INV-001',
             'signature_key' => hash('sha512', 'INV-001'),
         ]));
+    }
+
+    public function test_handle_notification_rejects_missing_order_id(): void
+    {
+        $result = $this->service->handleNotification([]);
+
+        $this->assertSame('error', $result['status']);
+        $this->assertSame('Order ID tidak ditemukan.', $result['message']);
+    }
+
+    public function test_handle_notification_returns_error_for_unknown_invoice(): void
+    {
+        config(['payment.midtrans.server_key' => 'SB-Mid-server-test']);
+
+        $result = $this->service->handleNotification([
+            'order_id' => 'INV-DOES-NOT-EXIST',
+        ]);
+
+        $this->assertSame('error', $result['status']);
+        $this->assertSame('Invoice tidak ditemukan.', $result['message']);
     }
 }
