@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Kos;
+use App\Support\SqlLike;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -14,15 +15,15 @@ class KosController extends Controller
      */
     public function index(Request $request): View
     {
-        $query = Kos::query()->where('status', 'active');
+        $query = Kos::query()->with(['photos', 'facilities'])->where('status', 'active');
 
         if ($request->filled('keyword') || $request->filled('nama-kos')) {
-            $keyword = $request->input('keyword') ?: $request->input('nama-kos');
+            $keyword = trim((string) ($request->input('keyword') ?: $request->input('nama-kos')));
             $query->where(function ($q) use ($keyword) {
-                $q->where('title', 'like', "%{$keyword}%")
-                    ->orWhere('city', 'like', "%{$keyword}%")
-                    ->orWhere('address', 'like', "%{$keyword}%")
-                    ->orWhere('description', 'like', "%{$keyword}%");
+                SqlLike::whereContains($q, 'title', $keyword);
+                SqlLike::orWhereContains($q, 'city', $keyword);
+                SqlLike::orWhereContains($q, 'address', $keyword);
+                SqlLike::orWhereContains($q, 'description', $keyword);
             });
         }
 
@@ -31,12 +32,15 @@ class KosController extends Controller
         }
 
         if ($request->filled('city') || $request->filled('kota')) {
-            $city = $request->input('city') ?: $request->input('kota');
-            $query->where('city', 'like', '%' . $city . '%');
+            $city = trim((string) ($request->input('city') ?: $request->input('kota')));
+            SqlLike::whereContains($query, 'city', $city);
         }
 
-        if ($request->filled('max_price')) {
-            $query->where('price', '<=', (float) $request->input('max_price'));
+        if ($request->filled('max_price') && is_numeric($request->input('max_price'))) {
+            $maxPrice = (float) $request->input('max_price');
+            if ($maxPrice > 0) {
+                $query->where('price', '<=', $maxPrice);
+            }
         }
 
         $listKos = $query->latest()->get();
